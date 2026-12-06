@@ -27,10 +27,29 @@ type FileInfo struct {
 var invalidFilenameChars = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
 
 // ProbeURL inspects the given URL to retrieve file size, filename, and range capability.
+// ProbeURL inspects a remote URL using HEAD (with fallback to Range GET) to extract metadata.
 func ProbeURL(targetURL string, userAgent string) (*FileInfo, error) {
+	return ProbeURLWithHeaders(targetURL, userAgent, nil)
+}
+
+// ProbeURLWithHeaders inspects a remote URL with custom HTTP headers (e.g. Cookie, Referer).
+func ProbeURLWithHeaders(targetURL string, userAgent string, headers map[string]string) (*FileInfo, error) {
 	parsedURL, err := url.ParseRequestURI(targetURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid URL: %w", err)
+	}
+
+	applyHeaders := func(r *http.Request) {
+		for k, v := range headers {
+			if v != "" {
+				r.Header.Set(k, v)
+			}
+		}
+		if userAgent != "" {
+			r.Header.Set("User-Agent", userAgent)
+		} else if r.Header.Get("User-Agent") == "" {
+			r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Universal-Download-Manager/1.0")
+		}
 	}
 
 	client := &http.Client{
@@ -39,9 +58,7 @@ func ProbeURL(targetURL string, userAgent string) (*FileInfo, error) {
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
 			}
-			if userAgent != "" {
-				req.Header.Set("User-Agent", userAgent)
-			}
+			applyHeaders(req)
 			return nil
 		},
 	}
@@ -51,11 +68,7 @@ func ProbeURL(targetURL string, userAgent string) (*FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if userAgent != "" {
-		req.Header.Set("User-Agent", userAgent)
-	} else {
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Universal-Download-Manager/1.0")
-	}
+	applyHeaders(req)
 
 	resp, err := client.Do(req)
 	var fallbackToRangeGet bool
@@ -75,11 +88,7 @@ func ProbeURL(targetURL string, userAgent string) (*FileInfo, error) {
 		if err != nil {
 			return nil, err
 		}
-		if userAgent != "" {
-			getReq.Header.Set("User-Agent", userAgent)
-		} else {
-			getReq.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Universal-Download-Manager/1.0")
-		}
+		applyHeaders(getReq)
 		getReq.Header.Set("Range", "bytes=0-0")
 
 		resp, err = client.Do(getReq)

@@ -165,6 +165,10 @@ func (m *Manager) GetItems() []*DownloadItem {
 }
 
 func (m *Manager) AddItem(targetURL, customName, customDir string, parts int) (*DownloadItem, error) {
+	return m.AddItemWithHeaders(targetURL, customName, customDir, parts, nil)
+}
+
+func (m *Manager) AddItemWithHeaders(targetURL, customName, customDir string, parts int, headers map[string]string) (*DownloadItem, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -178,6 +182,7 @@ func (m *Manager) AddItem(targetURL, customName, customDir string, parts int) (*
 	}
 
 	isTg := strings.Contains(targetURL, "t.me/")
+	customName = sanitizeFilename(customName)
 
 	item := &DownloadItem{
 		ID:           uuid.New().String(),
@@ -188,6 +193,7 @@ func (m *Manager) AddItem(targetURL, customName, customDir string, parts int) (*
 		CreatedAt:    time.Now(),
 		Parts:        parts,
 		IsTelegram:   isTg,
+		Headers:      headers,
 		ErrorMessage: "",
 	}
 
@@ -369,6 +375,12 @@ func (m *Manager) startDownloadWorker(item *DownloadItem) {
 	cfg := downloader.DefaultConfig()
 	cfg.Concurrency = parts
 	cfg.OutputDir = tempDir
+	if len(item.Headers) > 0 {
+		cfg.Headers = item.Headers
+		if ua := item.Headers["User-Agent"]; ua != "" {
+			cfg.UserAgent = ua
+		}
+	}
 	if item.Filename != "" {
 		cfg.Filename = item.Filename
 	}
@@ -527,4 +539,26 @@ func resolveCategoryDir(filename string, s Settings) string {
 		}
 	}
 	return s.DownloadDir
+}
+
+func sanitizeFilename(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	name = filepath.Base(name)
+	replacer := strings.NewReplacer("<", "_", ">", "_", ":", "_", "\"", "_", "/", "_", "\\", "_", "|", "_", "?", "_", "*", "_")
+	name = replacer.Replace(name)
+	name = strings.Trim(name, ". ")
+	if name == "" || name == "." || name == ".." {
+		return ""
+	}
+	upper := strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))
+	switch upper {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		name = "_" + name
+	}
+	return name
 }

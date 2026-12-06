@@ -38,10 +38,10 @@ A high-performance personal Internet Download Manager (IDM) alternative native t
    - Inspects any public or private channel/group for videos, audio, documents, and archives.
    - Optional batch destination folder and 1-click **"⚡ Download Selected"** enqueueing.
 
-6. **Browser & System Integration**
+6. **Chrome Download Interception & Browser Integration**
+   - **Manifest V3 Chrome Extension (Embedded)**: Automatically intercepts Chrome downloads via `chrome.downloads.onDeterminingFilename`, forwards `Cookie`, `Referer`, and `User-Agent` headers for authenticated links, and pops up UDM's **Add New Download** dialog to pick Save Location & Connections. Falls back cleanly to Chrome when UDM is closed.
    - **Non-blocking Clipboard Banner**: Detects copied download URLs or Telegram links in the background and surfaces a subtle download banner.
-   - **Browser Bookmarklet**: 1-click browser bookmarklet to send any file link straight to UDM.
-   - **Local REST API**: Local endpoint (`http://127.0.0.1:8080/api/queue/add?url=...`) for script automation.
+   - **Browser Bookmarklet & Local REST API**: 1-click bookmarklet and local endpoint (`http://127.0.0.1:8080/api/queue/add`).
 
 ---
 

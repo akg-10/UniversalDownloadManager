@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 290px;
+      margin: 0;
+      padding: 14px;
+      background: #0f1626;
+      color: #f1f5f9;
+      font-family: "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #26334d;
+    }
+    .title { font-weight: 700; font-size: 14px; }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+    .dot.on { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.7); }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 11px;
+      gap: 8px;
+    }
+    select {
+      background: #0b1120;
+      color: #f1f5f9;
+      border: 1px solid #26334d;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .site-btn {
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #26334d;
+      background: #161f33;
+      color: #f1f5f9;
+      font-size: 12px;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    .site-btn:hover { border-color: #38bdf8; }
+    .hint {
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">⚡ Universal DM</div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Checking...</span>
+    </div>
+  </div>
+
+  <div class="row">
+    <label for="enabledToggle">Intercept Downloads</label>
+    <input type="checkbox" id="enabledToggle" style="width: 16px; height: 16px;">
+  </div>
+
+  <div class="row">
+    <label for="askLocationToggle">Ask Where to Save (Dialog)</label>
+    <input type="checkbox" id="askLocationToggle" style="width: 16px; height: 16px;">
+  </div>
+
+  <div class="row">
+    <label for="minSizeSelect">Minimum File Size</label>
+    <select id="minSizeSelect">
+      <option value="0">All files</option>
+      <option value="1">1 MB+</option>
+      <option value="5">5 MB+</option>
+      <option value="25">25 MB+</option>
+    </select>
+  </div>
+
+  <button class="site-btn" id="bypassSiteBtn" style="display: none;"></button>
+
+  <div class="hint">
+    Forwards cookies &amp; headers for authenticated downloads. If UDM is closed, Chrome downloads normally.
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

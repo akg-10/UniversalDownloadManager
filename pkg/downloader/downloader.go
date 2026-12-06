@@ -18,8 +18,24 @@ type Config struct {
 	OutputDir        string
 	Filename         string
 	UserAgent        string
+	Headers          map[string]string
 	MaxRetries       int
 	ProgressInterval time.Duration
+}
+
+type headerRoundTripper struct {
+	base    http.RoundTripper
+	headers map[string]string
+}
+
+func (h *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	for k, v := range h.headers {
+		if v != "" && clone.Header.Get(k) == "" {
+			clone.Header.Set(k, v)
+		}
+	}
+	return h.base.RoundTrip(clone)
 }
 
 // DefaultConfig returns optimal defaults for high-speed segmented downloads.
@@ -58,10 +74,15 @@ func New(cfg Config) *Downloader {
 		DisableCompression:  true, // Compression interferes with accurate byte ranges
 	}
 
+	var rt http.RoundTripper = transport
+	if len(cfg.Headers) > 0 {
+		rt = &headerRoundTripper{base: transport, headers: cfg.Headers}
+	}
+
 	return &Downloader{
 		config: cfg,
 		client: &http.Client{
-			Transport: transport,
+			Transport: rt,
 			Timeout:   0, // Individual chunk contexts govern timeouts
 		},
 	}
@@ -70,7 +91,7 @@ func New(cfg Config) *Downloader {
 // Download starts or resumes a download from a target URL.
 func (d *Downloader) Download(ctx context.Context, targetURL string, progressCb func(ProgressInfo)) (*DownloadState, error) {
 	// 1. Probe the target URL
-	info, err := ProbeURL(targetURL, d.config.UserAgent)
+	info, err := ProbeURLWithHeaders(targetURL, d.config.UserAgent, d.config.Headers)
 	if err != nil {
 		return nil, fmt.Errorf("probe failed: %w", err)
 	}

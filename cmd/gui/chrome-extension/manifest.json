@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Universal Download Manager Connector",
+  "version": "1.1.0",
+  "description": "Automatically intercepts Chrome downloads and routes them to Universal Download Manager (UDM) for multi-connection acceleration.",
+  "permissions": [
+    "downloads",
+    "storage",
+    "contextMenus",
+    "cookies",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8080/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Universal Download Manager"
+  }
+}

@@ -16,11 +16,17 @@ var (
 	procFindWindowW         = user32.NewProc("FindWindowW")
 	procShowWindow          = user32.NewProc("ShowWindow")
 	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procSetWindowPos        = user32.NewProc("SetWindowPos")
 )
 
 const (
 	dwmwaUseImmersiveDarkMode = 20
 	swRestore                 = 9
+	hwndTopMost               = ^uintptr(0) // -1
+	hwndNoTopMost             = ^uintptr(1) // -2
+	swpNoMove                 = 0x0002
+	swpNoSize                 = 0x0001
+	swpShowWindow             = 0x0040
 )
 
 // EnableDarkTitleBar enables Windows 10/11 dark mode for the native window title bar.
@@ -37,6 +43,18 @@ func EnableDarkTitleBar(hwnd uintptr) {
 	)
 }
 
+// BringToFront restores and focuses the UDM window reliably over other foreground apps like Chrome.
+func BringToFront(windowTitle string) {
+	titlePtr, _ := windows.UTF16PtrFromString(windowTitle)
+	hwnd, _, _ := procFindWindowW.Call(0, uintptr(unsafe.Pointer(titlePtr)))
+	if hwnd != 0 {
+		_, _, _ = procShowWindow.Call(hwnd, swRestore)
+		_, _, _ = procSetWindowPos.Call(hwnd, hwndTopMost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpShowWindow)
+		_, _, _ = procSetWindowPos.Call(hwnd, hwndNoTopMost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpShowWindow)
+		_, _, _ = procSetForegroundWindow.Call(hwnd)
+	}
+}
+
 // AcquireSingleInstance creates a named Windows mutex to ensure only one UDM instance runs.
 // If another instance is already running, it brings that window to the foreground and returns false.
 func AcquireSingleInstance(windowTitle string) (windows.Handle, bool) {
@@ -46,12 +64,7 @@ func AcquireSingleInstance(windowTitle string) (windows.Handle, bool) {
 		if h != 0 {
 			_ = windows.CloseHandle(h)
 		}
-		titlePtr, _ := windows.UTF16PtrFromString(windowTitle)
-		hwnd, _, _ := procFindWindowW.Call(0, uintptr(unsafe.Pointer(titlePtr)))
-		if hwnd != 0 {
-			_, _, _ = procShowWindow.Call(hwnd, swRestore)
-			_, _, _ = procSetForegroundWindow.Call(hwnd)
-		}
+		BringToFront(windowTitle)
 		return 0, false
 	}
 	return h, true

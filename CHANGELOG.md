@@ -5,6 +5,10 @@ All notable changes to **Universal Download Manager (UDM)** will be documented i
 ## [1.1.0] - 2026-12-06
 
 ### Added
+- **Chrome Download Interception Extension (`cmd/gui/chrome-extension`)**:
+  - Added an embedded Manifest V3 Chrome extension that intercepts HTTP/HTTPS downloads, forwards `Cookie`, `Referer`, and `User-Agent` headers, supports per-domain bypass and min-size filtering, and brings UDM to the foreground with the **Add New Download** dialog (Save Location & Connections).
+  - Added 1-click **Open Chrome Extension Folder** extraction in Settings.
+  - Added Save Location & Connections prompt dialog for **Telegram Scraper** batch downloads.
 - **In-App Telegram Login & Auth State Machine (`pkg/tgauth`)**:
   - Added QR Code login (auto-refreshing scannable QR) and Phone + OTP + 2FA cloud password login directly inside the GUI.
   - Added 1-step in-app API ID/Hash setup modal and `-ldflags` build-time credential injection support (`defaultAPIIDStr`, `defaultAPIHash`), eliminating manual `config.json` editing.

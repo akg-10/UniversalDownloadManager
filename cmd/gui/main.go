@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -27,6 +28,9 @@ import (
 
 //go:embed all:web
 var webFS embed.FS
+
+//go:embed all:chrome-extension
+var chromeExtFS embed.FS
 
 // Optional build-time Telegram app credentials injected via -ldflags.
 var (
@@ -102,6 +106,17 @@ func main() {
 		clipMu.Unlock()
 	}
 
+	// Intercepted browser download queue (opens Add Download dialog)
+	type InterceptedDownload struct {
+		URL      string            `json:"url"`
+		Filename string            `json:"filename,omitempty"`
+		Headers  map[string]string `json:"headers,omitempty"`
+	}
+	var interceptMu sync.Mutex
+	var pendingIntercepts []InterceptedDownload
+	var wvMu sync.RWMutex
+	var wvInstance webview2.WebView
+
 	queueMgr := queue.NewManager(dataDir, *portFlag, nil)
 	defer queueMgr.Stop()
 
@@ -126,21 +141,43 @@ func main() {
 
 	mux.HandleFunc("/api/queue/add", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-
-		var req struct {
-			URL      string `json:"url"`
-			Filename string `json:"filename"`
-			SaveDir  string `json:"save_dir"`
-			Parts    int    `json:"parts"`
+		origin := r.Header.Get("Origin")
+		if strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "http://127.0.0.1") {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		}
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
 		}
 
+		var req struct {
+			URL      string            `json:"url"`
+			Filename string            `json:"filename"`
+			SaveDir  string            `json:"save_dir"`
+			Parts    int               `json:"parts"`
+			Headers  map[string]string `json:"headers"`
+			Prompt   *bool             `json:"prompt"`
+		}
+
+		var shouldPrompt bool
 		if r.Method == http.MethodPost {
+			if ct := r.Header.Get("Content-Type"); ct != "" && !strings.Contains(ct, "application/json") {
+				http.Error(w, `{"error": "Content-Type must be application/json"}`, http.StatusUnsupportedMediaType)
+				return
+			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
+			if req.Prompt != nil {
+				shouldPrompt = *req.Prompt
+			} else if strings.HasPrefix(origin, "chrome-extension://") {
+				shouldPrompt = true
+			}
 		} else {
 			req.URL = r.URL.Query().Get("url")
 			req.Filename = r.URL.Query().Get("filename")
 			req.SaveDir = r.URL.Query().Get("save_dir")
+			shouldPrompt = r.URL.Query().Get("prompt") == "true"
 		}
 
 		if req.URL == "" {
@@ -148,7 +185,34 @@ func main() {
 			return
 		}
 
-		item, err := queueMgr.AddItem(req.URL, req.Filename, req.SaveDir, req.Parts)
+		if shouldPrompt {
+			cleanName := ""
+			if strings.TrimSpace(req.Filename) != "" {
+				cleanName = filepath.Base(req.Filename)
+			}
+			interceptMu.Lock()
+			pendingIntercepts = append(pendingIntercepts, InterceptedDownload{
+				URL:      req.URL,
+				Filename: cleanName,
+				Headers:  req.Headers,
+			})
+			interceptMu.Unlock()
+			go func() {
+				dialog.BringToFront(appWindowTitle)
+				wvMu.RLock()
+				wv := wvInstance
+				wvMu.RUnlock()
+				if wv != nil {
+					wv.Dispatch(func() {
+						wv.Eval("window.checkIntercepts && window.checkIntercepts();")
+					})
+				}
+			}()
+			_ = json.NewEncoder(w).Encode(map[string]bool{"prompted": true})
+			return
+		}
+
+		item, err := queueMgr.AddItemWithHeaders(req.URL, req.Filename, req.SaveDir, req.Parts, req.Headers)
 		if err != nil {
 			http.Error(w, fmt.Sprintf(`{"error": %q}`, err.Error()), http.StatusBadRequest)
 			return
@@ -235,7 +299,30 @@ func main() {
 	// 4. Settings API
 	mux.HandleFunc("/api/settings/get", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		origin := r.Header.Get("Origin")
+		if strings.HasPrefix(origin, "chrome-extension://") || strings.HasPrefix(origin, "http://127.0.0.1") {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		}
 		_ = json.NewEncoder(w).Encode(queueMgr.GetSettings())
+	})
+
+	mux.HandleFunc("/api/browser/open-extension", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		extDir := filepath.Join(dataDir, "chrome-extension")
+		_ = os.MkdirAll(extDir, 0755)
+		_ = fs.WalkDir(chromeExtFS, "chrome-extension", func(p string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() {
+				return walkErr
+			}
+			rel, _ := filepath.Rel("chrome-extension", p)
+			dst := filepath.Join(extDir, rel)
+			if data, err := chromeExtFS.ReadFile(p); err == nil {
+				_ = os.WriteFile(dst, data, 0644)
+			}
+			return nil
+		})
+		_ = dialog.OpenFolderAndSelect(filepath.Join(extDir, "manifest.json"))
+		_ = json.NewEncoder(w).Encode(map[string]string{"path": extDir})
 	})
 
 	mux.HandleFunc("/api/settings/save", func(w http.ResponseWriter, r *http.Request) {
@@ -358,7 +445,20 @@ func main() {
 		_ = json.NewEncoder(w).Encode(items)
 	})
 
-	// 7. Clipboard Pop API
+	// 7. Clipboard & Intercept Pop APIs
+	mux.HandleFunc("/api/intercept/pop", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		interceptMu.Lock()
+		defer interceptMu.Unlock()
+		if len(pendingIntercepts) > 0 {
+			next := pendingIntercepts[0]
+			pendingIntercepts = pendingIntercepts[1:]
+			_ = json.NewEncoder(w).Encode(next)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{})
+	})
+
 	mux.HandleFunc("/api/clipboard/pop", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		clipMu.Lock()
@@ -414,6 +514,9 @@ func main() {
 	}
 
 	defer w.Destroy()
+	wvMu.Lock()
+	wvInstance = w
+	wvMu.Unlock()
 	dialog.EnableDarkTitleBar(uintptr(w.Window()))
 	w.SetSize(1180, 780, webview2.HintNone)
 	w.Navigate(appURL)

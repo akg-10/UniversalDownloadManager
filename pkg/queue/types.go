@@ -30,8 +30,9 @@ type DownloadItem struct {
 	Status          DownloadStatus `json:"status"`
 	ErrorMessage    string         `json:"error_message,omitempty"`
 	CreatedAt       time.Time      `json:"created_at"`
-	Parts           int            `json:"parts"`
-	IsTelegram      bool           `json:"is_telegram"`
+	Parts           int               `json:"parts"`
+	IsTelegram      bool              `json:"is_telegram"`
+	Headers         map[string]string `json:"headers,omitempty"`
 
 	cancel context.CancelFunc `json:"-"`
 }

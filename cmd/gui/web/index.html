@@ -411,13 +411,23 @@
             </div>
           </div>
 
-          <!-- Browser Bookmarklet -->
+          <!-- Browser Integration -->
           <div class="panel">
-            <div class="panel-title">Browser Integration</div>
-            <div class="panel-desc">Drag this button to your browser's Bookmarks Bar to send any page link directly to UDM:</div>
-            <a class="btn btn-secondary btn-sm" style="text-decoration: none;" href="javascript:(function(){var u=window.location.href;fetch('http://127.0.0.1:8080/api/queue/add?url='+encodeURIComponent(u)).then(()=>alert('Added to UDM!'))})();">
-              ⬇️ Download with UDM
-            </a>
+            <div class="panel-title">Chrome Download Interception & Browser Integration</div>
+            <div class="panel-desc">
+              Automatically intercept Chrome downloads and route them to UDM:
+              <ol style="margin: 0.5rem 0 0.75rem 1.25rem; line-height: 1.55;">
+                <li>Click <b>Open Chrome Extension Folder</b> below.</li>
+                <li>Open <code>chrome://extensions</code> in Chrome and enable <b>Developer mode</b> (top-right).</li>
+                <li>Click <b>Load unpacked</b> and select the opened <code>chrome-extension</code> folder.</li>
+              </ol>
+            </div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="openExtensionFolder()">📂 Open Chrome Extension Folder</button>
+              <a class="btn btn-secondary btn-sm" style="text-decoration: none;" href="javascript:(function(){var u=window.location.href;fetch('http://127.0.0.1:8080/api/queue/add?url='+encodeURIComponent(u)).then(()=>alert('Added to UDM!'))})();">
+                ⬇️ Drag Bookmarklet
+              </a>
+            </div>
           </div>
 
         </div>
@@ -434,7 +444,7 @@
         <button class="modal-close" onclick="closeAddModal()">&times;</button>
       </div>
 
-      <div class="form-group">
+      <div class="form-group" id="addUrlGroup">
         <label class="form-label">Download URL or Telegram Link</label>
         <input type="text" id="addUrl" class="form-input" placeholder="https://... or https://t.me/..." oninput="detectLinkType()" autofocus>
         <div id="linkTypeHint" style="font-size: 0.74rem; color: var(--accent); margin-top: 0.35rem; display: none;"></div>
@@ -449,7 +459,7 @@
       </div>
 
       <div class="form-row">
-        <div class="form-group" style="flex: 2;">
+        <div class="form-group" id="addFilenameGroup" style="flex: 2;">
           <label class="form-label">Custom Filename (Optional)</label>
           <input type="text" id="addFilename" class="form-input" placeholder="Auto-detect">
         </div>
@@ -582,6 +592,8 @@
     let lastQueueItems = [];
     let currentFilter = 'all';
     let pendingClipUrl = '';
+    let pendingAddHeaders = null;
+    let pendingBatchItems = null;
     let tgStatus = { state: 'Disconnected' };
 
     // Disable browser giveaways (F5, Ctrl+R, context menu outside inputs)
@@ -619,6 +631,18 @@
         }
       } catch (e) {
         showToast('Could not open folder picker');
+      }
+    }
+
+    async function openExtensionFolder() {
+      try {
+        const resp = await fetch('/api/browser/open-extension');
+        const data = await resp.json();
+        if (data && data.path) {
+          showToast('Opened extension folder: ' + data.path);
+        }
+      } catch (e) {
+        showToast('Failed to open extension folder');
       }
     }
 
@@ -739,14 +763,34 @@
     async function clearCompleted() { await fetch('/api/queue/clear-completed'); loadQueue(); }
 
     // Add Download Modal
-    function openAddModal(prefillUrl = '') {
+    function openAddModal(prefillUrl = '', prefillFilename = '', prefillHeaders = null) {
+      pendingBatchItems = null;
+      document.getElementById('addUrlGroup').style.display = 'block';
+      document.getElementById('addFilenameGroup').style.display = 'block';
+      document.querySelector('#addModal .modal-title').textContent = 'Add New Download';
       document.getElementById('addUrl').value = prefillUrl;
-      document.getElementById('addFilename').value = '';
+      document.getElementById('addFilename').value = prefillFilename || '';
       document.getElementById('addSaveDir').value = '';
+      pendingAddHeaders = prefillHeaders || null;
       detectLinkType();
       document.getElementById('addModal').classList.add('active');
     }
-    function closeAddModal() { document.getElementById('addModal').classList.remove('active'); }
+
+    function openBatchModal(items, prefillDir = '') {
+      pendingBatchItems = items;
+      pendingAddHeaders = null;
+      document.getElementById('addUrlGroup').style.display = 'none';
+      document.getElementById('addFilenameGroup').style.display = 'none';
+      document.querySelector('#addModal .modal-title').textContent = `Download ${items.length} Selected Files`;
+      document.getElementById('addSaveDir').value = prefillDir || '';
+      document.getElementById('addModal').classList.add('active');
+    }
+
+    function closeAddModal() {
+      pendingAddHeaders = null;
+      pendingBatchItems = null;
+      document.getElementById('addModal').classList.remove('active');
+    }
 
     function detectLinkType() {
       const val = document.getElementById('addUrl').value.trim();
@@ -763,10 +807,27 @@
     }
 
     async function submitAddDownload() {
-      const url = document.getElementById('addUrl').value.trim();
-      const fn = document.getElementById('addFilename').value.trim();
       const saveDir = document.getElementById('addSaveDir').value.trim();
       const parts = parseInt(document.getElementById('addParts').value) || 16;
+
+      if (pendingBatchItems && pendingBatchItems.length > 0) {
+        const batch = pendingBatchItems;
+        closeAddModal();
+        for (const item of batch) {
+          await fetch('/api/queue/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: item.post_link, filename: item.filename, save_dir: saveDir, parts })
+          });
+        }
+        switchTab('downloads');
+        loadQueue();
+        showToast(`Added ${batch.length} files to queue`);
+        return;
+      }
+
+      const url = document.getElementById('addUrl').value.trim();
+      const fn = document.getElementById('addFilename').value.trim();
       if (!url) return;
 
       if (url.includes('t.me/') && tgStatus.state !== 'Connected') {
@@ -776,10 +837,13 @@
         return;
       }
 
+      const bodyPayload = { url, filename: fn, save_dir: saveDir, parts };
+      if (pendingAddHeaders) bodyPayload.headers = pendingAddHeaders;
+
       await fetch('/api/queue/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, filename: fn, save_dir: saveDir, parts })
+        body: JSON.stringify(bodyPayload)
       });
       closeAddModal();
       loadQueue();
@@ -1034,16 +1098,11 @@
       if (selected.length === 0) return showToast('No files selected');
 
       const saveDir = document.getElementById('scraperSaveDir').value.trim();
-      for (const item of selected) {
-        await fetch('/api/queue/add', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: item.post_link, filename: item.filename, save_dir: saveDir, parts: 16 })
-        });
+      if (selected.length === 1 && !saveDir) {
+        openAddModal(selected[0].post_link, selected[0].filename || '');
+        return;
       }
-      showToast(`Added ${selected.length} files to queue`);
-      switchTab('downloads');
-      loadQueue();
+      openBatchModal(selected, saveDir);
     }
 
     // Settings
@@ -1121,6 +1180,18 @@
     setInterval(pollTelegramStatus, 1500);
     loadQueue();
     pollTelegramStatus();
+
+    window.checkIntercepts = async function() {
+      try {
+        const resp = await fetch('/api/intercept/pop');
+        const data = await resp.json();
+        if (data && data.url) {
+          switchTab('downloads');
+          openAddModal(data.url, data.filename || '', data.headers || null);
+        }
+      } catch (e) {}
+    };
+    setInterval(window.checkIntercepts, 400);
 
     setInterval(async () => {
       try {

@@ -7,12 +7,13 @@
   <style>
     :root {
       --bg-base: #0b0f19;
-      --bg-sidebar: #0f172a;
-      --bg-card: #1e293b;
-      --bg-card-hover: #243248;
-      --border: #334155;
+      --bg-sidebar: #0f1626;
+      --bg-card: #161f33;
+      --bg-card-hover: #1c2841;
+      --bg-input: #0b1120;
+      --border: #26334d;
       --border-focus: #38bdf8;
-      --text: #f8fafc;
+      --text: #f1f5f9;
       --text-muted: #94a3b8;
       --accent: #38bdf8;
       --accent-hover: #0ea5e9;
@@ -22,91 +23,146 @@
       --radius: 10px;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; }
     body { background-color: var(--bg-base); color: var(--text); height: 100vh; display: flex; overflow: hidden; user-select: none; }
+    input, textarea, select { user-select: text; }
 
     /* Sidebar */
-    .sidebar { width: 220px; background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 1.25rem 0.75rem; }
-    .brand { display: flex; align-items: center; gap: 0.6rem; padding: 0 0.5rem 1.5rem 0.5rem; border-bottom: 1px solid var(--border); }
-    .brand-icon { font-size: 1.4rem; }
-    .brand-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
-    .nav { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.35rem; flex: 1; }
-    .nav-item { display: flex; align-items: center; gap: 0.65rem; padding: 0.65rem 0.85rem; border-radius: var(--radius); color: var(--text-muted); cursor: pointer; font-size: 0.9rem; font-weight: 500; transition: all 0.2s; }
+    .sidebar { width: 235px; background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 1.15rem 0.75rem; flex-shrink: 0; }
+    .brand { display: flex; align-items: center; gap: 0.65rem; padding: 0.25rem 0.5rem 1.15rem 0.5rem; border-bottom: 1px solid var(--border); }
+    .brand-badge { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #38bdf8, #6366f1); display: flex; align-items: center; justify-content: center; font-size: 1.05rem; flex-shrink: 0; }
+    .brand-title { font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; color: #fff; line-height: 1.2; }
+    .brand-sub { font-size: 0.7rem; color: var(--text-muted); font-weight: 500; }
+
+    .nav { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.3rem; flex: 1; }
+    .nav-item { display: flex; align-items: center; justify-content: space-between; padding: 0.65rem 0.85rem; border-radius: var(--radius); color: var(--text-muted); cursor: pointer; font-size: 0.88rem; font-weight: 500; transition: all 0.15s; }
+    .nav-item-left { display: flex; align-items: center; gap: 0.65rem; }
     .nav-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
-    .nav-item.active { background: rgba(56, 189, 248, 0.15); color: var(--accent); font-weight: 600; }
-    .sidebar-footer { font-size: 0.75rem; color: var(--text-muted); padding: 0.5rem; text-align: center; border-top: 1px solid var(--border); }
+    .nav-item.active { background: rgba(56, 189, 248, 0.14); color: var(--accent); font-weight: 600; }
+    .nav-badge { background: rgba(56, 189, 248, 0.2); color: var(--accent); font-size: 0.72rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 999px; display: none; }
+    .nav-badge.visible { display: inline-block; }
+
+    /* Telegram Status Pill in Sidebar */
+    .tg-pill { margin-top: auto; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.7rem 0.8rem; cursor: pointer; transition: border-color 0.2s, background 0.2s; display: flex; align-items: center; gap: 0.65rem; }
+    .tg-pill:hover { border-color: var(--accent); background: var(--bg-card-hover); }
+    .tg-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #64748b; }
+    .tg-dot.connected { background: var(--success); box-shadow: 0 0 8px rgba(34, 197, 94, 0.6); }
+    .tg-dot.connecting { background: var(--warning); animation: pulse 1.2s infinite; }
+    .tg-dot.error { background: var(--danger); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .tg-pill-info { min-width: 0; flex: 1; }
+    .tg-pill-title { font-size: 0.8rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tg-pill-sub { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Main Content */
-    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-    .topbar { height: 60px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(8px); }
-    .topbar-left { display: flex; align-items: center; gap: 1rem; }
-    .page-title { font-size: 1.2rem; font-weight: 700; }
-    .topbar-right { display: flex; align-items: center; gap: 0.75rem; }
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+    .topbar { height: 60px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem; background: rgba(15, 22, 38, 0.75); flex-shrink: 0; }
+    .page-title { font-size: 1.15rem; font-weight: 700; }
+    .topbar-right { display: flex; align-items: center; gap: 0.6rem; }
 
     /* Buttons */
-    .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: var(--radius); font-size: 0.85rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s; white-space: nowrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: 8px; font-size: 0.83rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.15s; white-space: nowrap; }
+    .btn-sm { padding: 0.38rem 0.7rem; font-size: 0.78rem; }
     .btn-primary { background: var(--accent); color: #0b0f19; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-secondary { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: var(--bg-card-hover); }
-    .btn-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
+    .btn-secondary:hover { background: var(--bg-card-hover); border-color: #3b4f75; }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
     .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
 
     /* Views */
-    .content-area { flex: 1; overflow-y: auto; padding: 1.5rem; }
+    .content-area { flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem; }
     .view { display: none; }
     .view.active { display: block; }
 
+    /* Clipboard Banner */
+    .clip-banner { display: none; align-items: center; justify-content: space-between; gap: 1rem; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: var(--radius); padding: 0.7rem 1rem; margin-bottom: 1rem; }
+    .clip-banner.active { display: flex; }
+    .clip-banner-text { font-size: 0.82rem; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Filter Bar */
+    .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .filter-pills { display: flex; gap: 0.35rem; background: var(--bg-sidebar); padding: 0.25rem; border-radius: 9px; border: 1px solid var(--border); }
+    .filter-pill { padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); cursor: pointer; border: none; background: transparent; transition: all 0.15s; }
+    .filter-pill:hover { color: var(--text); }
+    .filter-pill.active { background: var(--bg-card-hover); color: #fff; }
+    .search-input { width: 220px; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 8px; padding: 0.42rem 0.75rem; color: var(--text); font-size: 0.82rem; outline: none; }
+    .search-input:focus { border-color: var(--accent); }
+
     /* Download Cards */
-    .queue-list { display: flex; flex-direction: column; gap: 0.75rem; }
-    .download-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; transition: border-color 0.2s; position: relative; }
-    .download-card:hover { border-color: rgba(56, 189, 248, 0.4); }
-    .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.6rem; }
-    .card-info { flex: 1; margin-right: 1rem; }
-    .card-title { font-size: 0.95rem; font-weight: 600; color: #fff; word-break: break-all; margin-bottom: 0.2rem; }
-    .card-subtitle { font-size: 0.8rem; color: var(--text-muted); }
-    .card-actions { display: flex; gap: 0.4rem; }
-    .btn-icon { width: 30px; height: 30px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.05); color: var(--text); border: 1px solid var(--border); cursor: pointer; transition: all 0.2s; font-size: 0.8rem; }
-    .btn-icon:hover { background: rgba(255, 255, 255, 0.1); color: var(--accent); }
-    .progress-bar-bg { width: 100%; height: 6px; background: #0b1120; border-radius: 3px; overflow: hidden; margin: 0.6rem 0; }
-    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #818cf8); border-radius: 3px; width: 0%; transition: width 0.3s ease; }
-    .card-footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--text-muted); }
-    .status-badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.5rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+    .queue-list { display: flex; flex-direction: column; gap: 0.65rem; }
+    .download-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.9rem 1.15rem; transition: border-color 0.15s; }
+    .download-card:hover { border-color: rgba(56, 189, 248, 0.35); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .card-left { display: flex; align-items: center; gap: 0.85rem; min-width: 0; flex: 1; }
+    .file-icon { width: 38px; height: 38px; border-radius: 9px; background: rgba(255, 255, 255, 0.05); display: flex; align-items: center; justify-content: center; font-size: 1.15rem; flex-shrink: 0; }
+    .card-info { min-width: 0; flex: 1; }
+    .card-title { font-size: 0.92rem; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.2rem; }
+    .card-subtitle { font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-actions { display: flex; gap: 0.35rem; flex-shrink: 0; }
+    .btn-icon { width: 30px; height: 30px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.04); color: var(--text); border: 1px solid var(--border); cursor: pointer; transition: all 0.15s; font-size: 0.82rem; }
+    .btn-icon:hover { background: rgba(56, 189, 248, 0.15); border-color: var(--accent); color: var(--accent); }
+    .progress-bar-bg { width: 100%; height: 5px; background: #0b1120; border-radius: 3px; overflow: hidden; margin: 0.65rem 0 0.5rem 0; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #818cf8); border-radius: 3px; width: 0%; transition: width 0.25s ease; }
+    .progress-bar-fill.completed { background: var(--success); }
+    .progress-bar-fill.error { background: var(--danger); }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; color: var(--text-muted); gap: 0.75rem; }
+    .status-badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
     .status-Downloading { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
     .status-Completed { background: rgba(34, 197, 94, 0.15); color: var(--success); }
     .status-Paused { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
     .status-Error { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
     .status-Queued { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
 
+    /* Cards & Panels */
+    .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.35rem; margin-bottom: 1.25rem; }
+    .panel-title { font-size: 1rem; font-weight: 700; margin-bottom: 0.25rem; color: #fff; }
+    .panel-desc { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.1rem; }
+    .settings-grid { max-width: 760px; }
+
     /* Scraper Table */
     .table-container { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-top: 1rem; }
-    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem; }
-    th { background: rgba(0, 0, 0, 0.2); padding: 0.75rem 1rem; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); }
-    td { padding: 0.75rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.05); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.84rem; }
+    th { background: rgba(0, 0, 0, 0.25); padding: 0.7rem 1rem; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); }
+    td { padding: 0.7rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.05); color: var(--text); }
     tr:last-child td { border-bottom: none; }
     tr:hover { background: rgba(255, 255, 255, 0.02); }
 
-    /* Forms & Settings */
-    .form-group { margin-bottom: 1.25rem; }
-    .form-label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; color: #fff; }
-    .form-desc { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.5rem; }
-    .form-input { width: 100%; background: #0b1120; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.65rem 0.85rem; color: #fff; font-size: 0.9rem; outline: none; }
+    /* Forms */
+    .form-group { margin-bottom: 1rem; }
+    .form-label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.3rem; color: #fff; }
+    .form-desc { font-size: 0.74rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+    .form-input { width: 100%; background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.8rem; color: #fff; font-size: 0.85rem; outline: none; }
     .form-input:focus { border-color: var(--accent); }
     .form-row { display: flex; gap: 1rem; }
-    .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+    .input-with-btn { display: flex; gap: 0.45rem; align-items: center; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
+    .cat-row { display: grid; grid-template-columns: 150px 1fr auto auto; gap: 0.5rem; align-items: center; margin-bottom: 0.65rem; }
+    .cat-label { font-size: 0.82rem; font-weight: 600; color: var(--text); }
+    .cat-ext { font-size: 0.7rem; color: var(--text-muted); display: block; font-weight: 400; }
 
     /* Modals */
-    .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px); z-index: 100; align-items: center; justify-content: center; }
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); z-index: 100; align-items: center; justify-content: center; }
     .modal-overlay.active { display: flex; }
-    .modal { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; width: 520px; max-width: 92%; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }
-    .modal-title { font-size: 1.1rem; font-weight: 700; }
-    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem; }
+    .modal { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; width: 490px; max-width: 92%; padding: 1.4rem; box-shadow: 0 24px 36px -8px rgba(0, 0, 0, 0.6); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .modal-title { font-size: 1.05rem; font-weight: 700; }
+    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.3rem; cursor: pointer; line-height: 1; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
+
+    /* Auth Tabs */
+    .auth-tabs { display: flex; gap: 0.4rem; background: var(--bg-input); padding: 0.25rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 1rem; }
+    .auth-tab { flex: 1; padding: 0.45rem; border-radius: 6px; border: none; background: transparent; color: var(--text-muted); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .auth-tab.active { background: var(--bg-card-hover); color: #fff; }
+    .qr-box { display: flex; flex-direction: column; align-items: center; padding: 1rem; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); text-align: center; }
+    .qr-img { width: 200px; height: 200px; border-radius: 10px; background: #fff; padding: 8px; margin-bottom: 0.75rem; }
+    .auth-error { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; font-size: 0.8rem; padding: 0.6rem 0.8rem; border-radius: 8px; margin-bottom: 0.9rem; display: none; }
+    .auth-error.visible { display: block; }
 
     /* Toast */
-    .toast-container { position: fixed; bottom: 1.5rem; right: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; z-index: 200; }
-    .toast { background: var(--bg-card); border: 1px solid var(--accent); border-radius: var(--radius); padding: 0.85rem 1.25rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5); font-size: 0.85rem; display: flex; align-items: center; gap: 0.75rem; animation: slideIn 0.3s ease; }
+    .toast-container { position: fixed; bottom: 1.25rem; right: 1.25rem; display: flex; flex-direction: column; gap: 0.45rem; z-index: 200; }
+    .toast { background: var(--bg-card); border: 1px solid var(--accent); border-radius: 8px; padding: 0.7rem 1rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5); font-size: 0.82rem; display: flex; align-items: center; gap: 0.6rem; animation: slideIn 0.2s ease; }
     @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
   </style>
 </head>
@@ -115,61 +171,99 @@
   <!-- Sidebar -->
   <div class="sidebar">
     <div class="brand">
-      <span class="brand-icon">⚡</span>
-      <span class="brand-title">Universal Download Manager</span>
+      <div class="brand-badge">⚡</div>
+      <div>
+        <div class="brand-title">Universal DM</div>
+        <div class="brand-sub">Multi-Thread Engine</div>
+      </div>
     </div>
 
     <div class="nav">
-      <div class="nav-item active" onclick="switchTab('downloads')">
-        <span>📥</span> Downloads
+      <div class="nav-item active" data-tab="downloads" onclick="switchTab('downloads', this)">
+        <div class="nav-item-left"><span>📥</span> Downloads</div>
+        <span class="nav-badge" id="activeCountBadge">0</span>
       </div>
-      <div class="nav-item" onclick="switchTab('scraper')">
-        <span>📡</span> Telegram Scraper
+      <div class="nav-item" data-tab="scraper" onclick="switchTab('scraper', this)">
+        <div class="nav-item-left"><span>📡</span> Telegram Scraper</div>
       </div>
-      <div class="nav-item" onclick="switchTab('settings')">
-        <span>⚙️</span> Settings
+      <div class="nav-item" data-tab="settings" onclick="switchTab('settings', this)">
+        <div class="nav-item-left"><span>⚙️</span> Settings</div>
       </div>
     </div>
 
-    <div class="sidebar-footer">
-      <div>Engine v1.0 • Multi-Connection</div>
+    <!-- Persistent Telegram Status Pill -->
+    <div class="tg-pill" onclick="openTelegramModal()" title="Click to manage Telegram connection & login">
+      <span class="tg-dot" id="tgDot"></span>
+      <div class="tg-pill-info">
+        <div class="tg-pill-title" id="tgPillTitle">Telegram</div>
+        <div class="tg-pill-sub" id="tgPillSub">Checking status...</div>
+      </div>
+      <span style="color: var(--text-muted); font-size: 0.8rem;">›</span>
     </div>
   </div>
 
   <!-- Main Area -->
   <div class="main">
     <div class="topbar">
-      <div class="topbar-left">
-        <h1 class="page-title" id="pageTitle">Downloads</h1>
-      </div>
+      <h1 class="page-title" id="pageTitle">Downloads</h1>
       <div class="topbar-right">
-        <button class="btn btn-secondary" onclick="pauseAll()">⏸ Pause All</button>
-        <button class="btn btn-secondary" onclick="resumeAll()">▶ Resume All</button>
+        <button class="btn btn-secondary btn-sm" onclick="pauseAll()">⏸ Pause All</button>
+        <button class="btn btn-secondary btn-sm" onclick="resumeAll()">▶ Resume All</button>
         <button class="btn btn-primary" onclick="openAddModal()">+ Add Download</button>
       </div>
     </div>
 
     <div class="content-area">
+
       <!-- 1. Downloads View -->
       <div class="view active" id="view-downloads">
+        <div class="clip-banner" id="clipBanner">
+          <div class="clip-banner-text">📋 <b>Link copied:</b> <span id="clipBannerUrl"></span></div>
+          <div style="display: flex; gap: 0.4rem;">
+            <button class="btn btn-primary btn-sm" onclick="acceptClipboardLink()">Download</button>
+            <button class="btn btn-secondary btn-sm" onclick="dismissClipboardLink()">Dismiss</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-pills">
+            <button class="filter-pill active" onclick="setFilter('all', this)">All <span id="cnt-all">(0)</span></button>
+            <button class="filter-pill" onclick="setFilter('active', this)">Active <span id="cnt-active">(0)</span></button>
+            <button class="filter-pill" onclick="setFilter('completed', this)">Completed <span id="cnt-completed">(0)</span></button>
+            <button class="filter-pill" onclick="setFilter('failed', this)">Failed <span id="cnt-failed">(0)</span></button>
+          </div>
+          <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <input type="text" id="searchInput" class="search-input" placeholder="Search downloads..." oninput="renderQueue(lastQueueItems)">
+            <button class="btn btn-secondary btn-sm" onclick="clearCompleted()">Clear Completed</button>
+          </div>
+        </div>
+
         <div class="queue-list" id="queueList">
           <div style="text-align: center; color: var(--text-muted); margin-top: 4rem;">
-            No downloads in queue. Click <b>+ Add Download</b> to start.
+            No downloads yet. Click <b>+ Add Download</b> to start.
           </div>
         </div>
       </div>
 
       <!-- 2. Telegram Scraper View -->
       <div class="view" id="view-scraper">
-        <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem;">
-          <h2 style="font-size: 1.05rem; margin-bottom: 0.35rem;">Automatic Channel Media Scraper</h2>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">
-            Scan any Telegram channel to extract all movies, archives, and files with 1-click batch download.
-          </p>
+        <div class="panel" id="scraperAuthGate" style="display: none; border-color: rgba(245, 158, 11, 0.4);">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+            <div>
+              <div class="panel-title">Sign in to Telegram to use Channel Scraper</div>
+              <div class="panel-desc" style="margin-bottom: 0;">Connect your Telegram account via QR code or phone number to browse and batch-download channel files at full speed.</div>
+            </div>
+            <button class="btn btn-primary" onclick="openTelegramModal()">Connect Telegram</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Telegram Channel Media Scraper</div>
+          <div class="panel-desc">Scan any public or private Telegram channel/group for videos, archives, and documents.</div>
 
           <div style="display: flex; gap: 0.5rem;">
-            <input type="text" id="scraperUrl" class="form-input" placeholder="https://t.me/c/4308160059 or https://t.me/channel">
-            <select id="scraperLimit" class="form-input" style="width: 140px;">
+            <input type="text" id="scraperUrl" class="form-input" placeholder="https://t.me/channel or https://t.me/c/1234567890">
+            <select id="scraperLimit" class="form-input" style="width: 150px;">
               <option value="50">Last 50 msgs</option>
               <option value="100" selected>Last 100 msgs</option>
               <option value="200">Last 200 msgs</option>
@@ -179,13 +273,17 @@
         </div>
 
         <div id="scraperLoading" style="display: none; text-align: center; margin: 2rem 0; color: var(--accent);">
-          Scanning Telegram MTProto messages...
+          Scanning Telegram messages...
         </div>
 
-        <div id="scraperResults" style="display: none; margin-top: 1.5rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+        <div id="scraperResults" style="display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; gap: 0.75rem;">
             <div style="font-size: 0.9rem; font-weight: 600;" id="scraperCount">Found 0 files</div>
-            <button class="btn btn-primary" onclick="addSelectedToQueue()">⚡ Download Selected</button>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <input type="text" id="scraperSaveDir" class="form-input" style="width: 240px;" placeholder="Auto (by file type or default)">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('scraperSaveDir')">Browse...</button>
+              <button class="btn btn-primary" onclick="addSelectedToQueue()">⚡ Download Selected</button>
+            </div>
           </div>
 
           <div class="table-container">
@@ -195,7 +293,7 @@
                   <th style="width: 40px;"><input type="checkbox" id="checkAll" onchange="toggleSelectAll()"></th>
                   <th>Filename</th>
                   <th style="width: 110px;">Size</th>
-                  <th style="width: 140px;">Date</th>
+                  <th style="width: 130px;">Date</th>
                 </tr>
               </thead>
               <tbody id="scraperTableBody"></tbody>
@@ -206,62 +304,125 @@
 
       <!-- 3. Settings View -->
       <div class="view" id="view-settings">
-        <div style="max-width: 600px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem;">
-          <h2 style="font-size: 1.1rem; margin-bottom: 1.25rem;">Storage & Queue Settings</h2>
+        <div class="settings-grid">
 
-          <div class="form-group">
-            <label class="form-label">Default Download Directory</label>
-            <div class="form-desc">Where completed files are saved by default.</div>
-            <div style="display: flex; gap: 0.5rem;">
-              <input type="text" id="cfgDownloadDir" class="form-input">
-              <button type="button" class="btn btn-secondary" onclick="browseFolder('cfgDownloadDir')">Browse...</button>
+          <!-- Storage & Temp Chunks -->
+          <div class="panel">
+            <div class="panel-title">Storage & Temp Chunks</div>
+            <div class="panel-desc">Choose where partial download chunks are staged and where completed files are saved by default.</div>
+
+            <div class="form-group">
+              <label class="form-label">Temp Chunks Directory</label>
+              <div class="form-desc">Active multi-connection chunks and resume state (.dmstate) are written here before moving to final destination.</div>
+              <div class="input-with-btn">
+                <input type="text" id="cfgTempDir" class="form-input">
+                <button type="button" class="btn btn-secondary" onclick="browseFolder('cfgTempDir')">Browse...</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label">Default Download Directory</label>
+              <div class="form-desc">Fallback folder for files that do not match a specific file-type folder below.</div>
+              <div class="input-with-btn">
+                <input type="text" id="cfgDownloadDir" class="form-input">
+                <button type="button" class="btn btn-secondary" onclick="browseFolder('cfgDownloadDir')">Browse...</button>
+              </div>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Temporary Directory (Temp)</label>
-            <div class="form-desc">Where active partial segments are written before completion.</div>
-            <div style="display: flex; gap: 0.5rem;">
-              <input type="text" id="cfgTempDir" class="form-input">
-              <button type="button" class="btn btn-secondary" onclick="browseFolder('cfgTempDir')">Browse...</button>
+          <!-- File Type Default Locations -->
+          <div class="panel">
+            <div class="panel-title">Default Locations by File Type</div>
+            <div class="panel-desc">Automatically route completed downloads into specific folders based on their file extension (leave blank to use the default folder).</div>
+
+            <div class="cat-row">
+              <div class="cat-label">🎬 Videos <span class="cat-ext">.mp4, .mkv, .avi, .mov</span></div>
+              <input type="text" id="cat_videos" class="form-input" placeholder="Use default folder">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('cat_videos')">Browse...</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearField('cat_videos')" title="Reset">✕</button>
+            </div>
+            <div class="cat-row">
+              <div class="cat-label">🎵 Music <span class="cat-ext">.mp3, .flac, .wav, .m4a</span></div>
+              <input type="text" id="cat_music" class="form-input" placeholder="Use default folder">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('cat_music')">Browse...</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearField('cat_music')" title="Reset">✕</button>
+            </div>
+            <div class="cat-row">
+              <div class="cat-label">📄 Documents <span class="cat-ext">.pdf, .docx, .xlsx, .txt</span></div>
+              <input type="text" id="cat_documents" class="form-input" placeholder="Use default folder">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('cat_documents')">Browse...</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearField('cat_documents')" title="Reset">✕</button>
+            </div>
+            <div class="cat-row">
+              <div class="cat-label">📦 Archives <span class="cat-ext">.zip, .rar, .7z, .iso</span></div>
+              <input type="text" id="cat_archives" class="form-input" placeholder="Use default folder">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('cat_archives')">Browse...</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearField('cat_archives')" title="Reset">✕</button>
+            </div>
+            <div class="cat-row">
+              <div class="cat-label">⚙️ Programs <span class="cat-ext">.exe, .msi, .msix</span></div>
+              <input type="text" id="cat_programs" class="form-input" placeholder="Use default folder">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('cat_programs')">Browse...</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearField('cat_programs')" title="Reset">✕</button>
+            </div>
+            <div class="cat-row" style="margin-bottom: 0;">
+              <div class="cat-label">🖼️ Images <span class="cat-ext">.jpg, .png, .webp, .svg</span></div>
+              <input type="text" id="cat_images" class="form-input" placeholder="Use default folder">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="browseFolder('cat_images')">Browse...</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearField('cat_images')" title="Reset">✕</button>
             </div>
           </div>
 
-          <div class="form-row">
-            <div class="form-group" style="flex: 1;">
-              <label class="form-label">Max Concurrent Downloads</label>
-              <input type="number" id="cfgMaxConcurrent" class="form-input" min="1" max="10">
+          <!-- Engine & Queue -->
+          <div class="panel">
+            <div class="panel-title">Queue & Engine Preferences</div>
+            <div class="form-row">
+              <div class="form-group" style="flex: 1;">
+                <label class="form-label">Max Concurrent Downloads</label>
+                <input type="number" id="cfgMaxConcurrent" class="form-input" min="1" max="10">
+              </div>
+              <div class="form-group" style="flex: 1;">
+                <label class="form-label">Connections per Download</label>
+                <input type="number" id="cfgDefaultParts" class="form-input" min="1" max="32">
+              </div>
             </div>
-            <div class="form-group" style="flex: 1;">
-              <label class="form-label">Connections per Download (Parts)</label>
-              <input type="number" id="cfgDefaultParts" class="form-input" min="1" max="32">
+
+            <div class="toggle-row">
+              <div>
+                <div class="form-label" style="margin: 0;">Clipboard Auto-Sniffer</div>
+                <div class="form-desc" style="margin: 0;">Show a quick download banner when you copy a URL or Telegram link.</div>
+              </div>
+              <input type="checkbox" id="cfgClipboard" style="width: 18px; height: 18px;">
+            </div>
+
+            <div style="margin-top: 1.15rem; text-align: right;">
+              <button class="btn btn-primary" onclick="saveSettings()">Save All Settings</button>
             </div>
           </div>
 
-          <div class="toggle-row">
-            <div>
-              <div class="form-label" style="margin: 0;">Clipboard Auto-Sniffer</div>
-              <div class="form-desc" style="margin: 0;">Automatically prompt when download/Telegram links are copied.</div>
+          <!-- Telegram Account Card -->
+          <div class="panel">
+            <div class="panel-title">Telegram Account</div>
+            <div class="panel-desc" id="settingsTgDesc">Manage your Telegram MTProto connection for full-speed downloads and channel scraping.</div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button class="btn btn-primary btn-sm" onclick="openTelegramModal()">Open Telegram Login / Status</button>
+              <button class="btn btn-secondary btn-sm" onclick="reconnectTelegram()">↻ Reconnect</button>
+              <button class="btn btn-danger btn-sm" id="btnSettingsLogout" onclick="logoutTelegram()" style="display: none;">Log Out</button>
             </div>
-            <input type="checkbox" id="cfgClipboard" style="width: 18px; height: 18px;">
           </div>
 
-          <div style="margin-top: 1.5rem; text-align: right;">
-            <button class="btn btn-primary" onclick="saveSettings()">Save Preferences</button>
+          <!-- Browser Bookmarklet -->
+          <div class="panel">
+            <div class="panel-title">Browser Integration</div>
+            <div class="panel-desc">Drag this button to your browser's Bookmarks Bar to send any page link directly to UDM:</div>
+            <a class="btn btn-secondary btn-sm" style="text-decoration: none;" href="javascript:(function(){var u=window.location.href;fetch('http://127.0.0.1:8080/api/queue/add?url='+encodeURIComponent(u)).then(()=>alert('Added to UDM!'))})();">
+              ⬇️ Download with UDM
+            </a>
           </div>
-        </div>
 
-        <!-- Browser Extension Helper Card -->
-        <div style="max-width: 600px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; margin-top: 1.5rem;">
-          <h2 style="font-size: 1.1rem; margin-bottom: 0.5rem;">🌐 Browser Integration</h2>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem;">
-            Drag this bookmarklet button to your browser's Bookmarks Bar. When clicked on any webpage, it sends the file directly to Universal Download Manager:
-          </p>
-          <a class="btn btn-secondary" style="display: inline-block; text-decoration: none;" href="javascript:(function(){var u=window.location.href;fetch('http://127.0.0.1:8080/api/queue/add?url='+encodeURIComponent(u)).then(()=>alert('Added to UDM!'))})();">
-            ⬇️ Download with UDM
-          </a>
         </div>
       </div>
+
     </div>
   </div>
 
@@ -275,25 +436,27 @@
 
       <div class="form-group">
         <label class="form-label">Download URL or Telegram Link</label>
-        <input type="text" id="addUrl" class="form-input" placeholder="https://..." autofocus>
+        <input type="text" id="addUrl" class="form-input" placeholder="https://... or https://t.me/..." oninput="detectLinkType()" autofocus>
+        <div id="linkTypeHint" style="font-size: 0.74rem; color: var(--accent); margin-top: 0.35rem; display: none;"></div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Save Location (Folder)</label>
-        <div style="display: flex; gap: 0.5rem;">
-          <input type="text" id="addSaveDir" class="form-input" placeholder="Default download directory">
+        <label class="form-label">Save Location (Optional)</label>
+        <div class="input-with-btn">
+          <input type="text" id="addSaveDir" class="form-input" placeholder="Auto (by file type or default folder)">
           <button type="button" class="btn btn-secondary" onclick="browseFolder('addSaveDir')">Browse...</button>
         </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">Custom Filename (Optional)</label>
-        <input type="text" id="addFilename" class="form-input" placeholder="Leave blank to detect automatically">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Concurrent Parts</label>
-        <input type="number" id="addParts" class="form-input" value="16" min="1" max="32">
+      <div class="form-row">
+        <div class="form-group" style="flex: 2;">
+          <label class="form-label">Custom Filename (Optional)</label>
+          <input type="text" id="addFilename" class="form-input" placeholder="Auto-detect">
+        </div>
+        <div class="form-group" style="flex: 1;">
+          <label class="form-label">Connections</label>
+          <input type="number" id="addParts" class="form-input" value="16" min="1" max="32">
+        </div>
       </div>
 
       <div class="modal-actions">
@@ -303,21 +466,148 @@
     </div>
   </div>
 
+  <!-- Telegram Login / Account Modal -->
+  <div class="modal-overlay" id="tgModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="tgModalTitle">Connect Telegram</h3>
+        <button class="modal-close" onclick="closeTelegramModal()">&times;</button>
+      </div>
+
+      <div class="auth-error" id="tgAuthError"></div>
+
+      <!-- State 1: Needs API Credentials -->
+      <div id="tgStepCreds" style="display: none;">
+        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
+          One-time setup: Enter your Telegram App <b>API ID</b> and <b>API Hash</b> from
+          <a href="https://my.telegram.org" target="_blank" style="color: var(--accent);">my.telegram.org</a>
+          (stored securely in your Windows AppData folder).
+        </p>
+        <div class="form-group">
+          <label class="form-label">API ID</label>
+          <input type="number" id="tgApiIdInput" class="form-input" placeholder="e.g. 12345678">
+        </div>
+        <div class="form-group">
+          <label class="form-label">API Hash</label>
+          <input type="text" id="tgApiHashInput" class="form-input" placeholder="32-character hex hash">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeTelegramModal()">Cancel</button>
+          <button class="btn btn-primary" onclick="saveTgCredentials()">Save & Continue</button>
+        </div>
+      </div>
+
+      <!-- State 2: Login (QR or Phone) -->
+      <div id="tgStepLogin" style="display: none;">
+        <div class="auth-tabs">
+          <button class="auth-tab active" id="tabBtnQR" onclick="switchAuthTab('qr')">QR Code (Fastest)</button>
+          <button class="auth-tab" id="tabBtnPhone" onclick="switchAuthTab('phone')">Phone Number</button>
+        </div>
+
+        <!-- QR Tab -->
+        <div id="authPaneQR">
+          <div class="qr-box">
+            <img id="tgQrImg" class="qr-img" src="" alt="QR Code" style="display: none;">
+            <div id="tgQrLoading" style="padding: 4.5rem 0; color: var(--text-muted); font-size: 0.85rem;">Generating QR code...</div>
+            <div style="font-size: 0.8rem; color: var(--text); margin-bottom: 0.25rem;">Open Telegram on your phone</div>
+            <div style="font-size: 0.74rem; color: var(--text-muted);">Go to <b>Settings → Devices → Link Desktop Device</b> and scan.</div>
+          </div>
+        </div>
+
+        <!-- Phone Tab -->
+        <div id="authPanePhone" style="display: none;">
+          <div id="phoneInputGroup">
+            <div class="form-group">
+              <label class="form-label">Phone Number (with country code)</label>
+              <input type="text" id="tgPhoneInput" class="form-input" placeholder="+14155552671">
+            </div>
+            <button class="btn btn-primary" style="width: 100%;" onclick="sendTgCode()">Send Verification Code</button>
+          </div>
+
+          <div id="codeInputGroup" style="display: none;">
+            <div id="tgCodeSentVia" style="font-size: 0.8rem; color: var(--accent); margin-bottom: 0.75rem;"></div>
+            <div class="form-group">
+              <label class="form-label">5-Digit Verification Code</label>
+              <input type="text" id="tgCodeInput" class="form-input" placeholder="12345">
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+              <button class="btn btn-secondary" onclick="resetToPhone()">Back</button>
+              <button class="btn btn-primary" style="flex: 1;" onclick="verifyTgCode()">Verify Code</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 1rem; text-align: center;">
+          <a href="#" onclick="showCredsEditor(); return false;" style="font-size: 0.74rem; color: var(--text-muted);">Change API ID / Hash</a>
+        </div>
+      </div>
+
+      <!-- State 3: 2FA Password -->
+      <div id="tgStep2FA" style="display: none;">
+        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+          Your account has Two-Step Verification enabled.
+          <span id="tg2faHint" style="color: var(--accent);"></span>
+        </p>
+        <div class="form-group">
+          <label class="form-label">Cloud Password</label>
+          <input type="password" id="tg2faInput" class="form-input" placeholder="Enter your 2FA password">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" style="width: 100%;" onclick="verifyTg2FA()">Unlock Account</button>
+        </div>
+      </div>
+
+      <!-- State 4: Connected Account -->
+      <div id="tgStepConnected" style="display: none;">
+        <div style="background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin-bottom: 1rem;">
+          <div style="font-size: 0.95rem; font-weight: 700; color: #fff;" id="tgConnName">Connected</div>
+          <div style="font-size: 0.8rem; color: var(--success); margin-top: 0.2rem;" id="tgConnUser">● Active MTProto Session (32-channel pool)</div>
+        </div>
+        <div class="modal-actions" style="justify-content: space-between;">
+          <button class="btn btn-danger btn-sm" onclick="logoutTelegram()">Log Out</button>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn btn-secondary btn-sm" onclick="reconnectTelegram()">↻ Reconnect</button>
+            <button class="btn btn-primary btn-sm" onclick="closeTelegramModal()">Done</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
 
   <script>
     let currentScrapedItems = [];
-    let defaultDownloadDir = '';
+    let lastQueueItems = [];
+    let currentFilter = 'all';
+    let pendingClipUrl = '';
+    let tgStatus = { state: 'Disconnected' };
 
-    function switchTab(tab) {
-      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+    // Disable browser giveaways (F5, Ctrl+R, context menu outside inputs)
+    document.addEventListener('contextmenu', e => {
+      if (!['INPUT', 'TEXTAREA'].includes(e.target.tagName)) e.preventDefault();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'F5' || (e.ctrlKey && e.key.toLowerCase() === 'r')) e.preventDefault();
+    });
 
-      event.currentTarget.classList.add('active');
+    function switchTab(tab, el) {
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      const targetNav = el || document.querySelector(`.nav-item[data-tab="${tab}"]`);
+      if (targetNav) targetNav.classList.add('active');
       document.getElementById('view-' + tab).classList.add('active');
-      document.getElementById('pageTitle').textContent = tab.charAt(0).toUpperCase() + tab.slice(1);
-
+      const titles = { downloads: 'Downloads', scraper: 'Telegram Scraper', settings: 'Settings' };
+      document.getElementById('pageTitle').textContent = titles[tab] || tab;
       if (tab === 'settings') loadSettings();
+    }
+
+    function setFilter(f, btn) {
+      currentFilter = f;
+      document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      renderQueue(lastQueueItems);
     }
 
     async function browseFolder(targetId) {
@@ -328,61 +618,110 @@
           document.getElementById(targetId).value = data.path;
         }
       } catch (e) {
-        console.error('Folder selection failed:', e);
+        showToast('Could not open folder picker');
       }
+    }
+
+    function clearField(id) {
+      document.getElementById(id).value = '';
+    }
+
+    function getFileIcon(name) {
+      const ext = (name || '').split('.').pop().toLowerCase();
+      if (['mp4','mkv','avi','mov','webm','m4v','ts'].includes(ext)) return '🎬';
+      if (['mp3','flac','wav','aac','ogg','m4a'].includes(ext)) return '🎵';
+      if (['zip','rar','7z','tar','gz','iso'].includes(ext)) return '📦';
+      if (['pdf','doc','docx','xls','xlsx','txt','epub'].includes(ext)) return '📄';
+      if (['exe','msi','msix','dmg'].includes(ext)) return '⚙️';
+      if (['jpg','jpeg','png','gif','webp','svg'].includes(ext)) return '🖼️';
+      return '📁';
     }
 
     async function loadQueue() {
       try {
         const resp = await fetch('/api/queue/list');
         const items = await resp.json();
-        renderQueue(items);
+        lastQueueItems = items || [];
+        renderQueue(lastQueueItems);
       } catch (e) {}
     }
 
     function renderQueue(items) {
+      items = items || [];
+      const active = items.filter(i => i.status === 'Downloading' || i.status === 'Queued');
+      const completed = items.filter(i => i.status === 'Completed');
+      const failed = items.filter(i => i.status === 'Error');
+
+      document.getElementById('cnt-all').textContent = `(${items.length})`;
+      document.getElementById('cnt-active').textContent = `(${active.length})`;
+      document.getElementById('cnt-completed').textContent = `(${completed.length})`;
+      document.getElementById('cnt-failed').textContent = `(${failed.length})`;
+
+      const badge = document.getElementById('activeCountBadge');
+      badge.textContent = active.length;
+      badge.classList.toggle('visible', active.length > 0);
+
+      const q = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+      let filtered = items.filter(it => {
+        if (currentFilter === 'active' && !['Downloading', 'Queued', 'Paused'].includes(it.status)) return false;
+        if (currentFilter === 'completed' && it.status !== 'Completed') return false;
+        if (currentFilter === 'failed' && it.status !== 'Error') return false;
+        if (q && !(it.filename || it.url).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
       const container = document.getElementById('queueList');
-      if (!items || items.length === 0) {
-        container.innerHTML = '<div style="text-align: center; color: var(--text-muted); margin-top: 4rem;">No downloads in queue. Click <b>+ Add Download</b> to start.</div>';
+      if (filtered.length === 0) {
+        container.innerHTML = '<div style="text-align: center; color: var(--text-muted); margin-top: 4rem;">No matching downloads.</div>';
         return;
       }
 
-      container.innerHTML = items.map(it => {
-        const pct = it.percentage ? it.percentage.toFixed(1) : 0;
+      container.innerHTML = filtered.map(it => {
+        const pct = it.percentage ? it.percentage.toFixed(1) : '0.0';
         const speed = it.speed_bps ? formatBytes(it.speed_bps) + '/s' : '0 B/s';
         const downloaded = formatBytes(it.downloaded_bytes);
-        const total = formatBytes(it.total_size);
-        const saveLocation = it.destination || it.custom_dir || 'Default Folder';
+        const total = it.total_size > 0 ? formatBytes(it.total_size) : 'Unknown';
+        const title = it.filename || it.url;
+        const saveLocation = it.destination || it.custom_dir || 'Auto / Default Folder';
+        const barClass = it.status === 'Completed' ? 'completed' : (it.status === 'Error' ? 'error' : '');
 
         return `
           <div class="download-card">
             <div class="card-header">
-              <div class="card-info">
-                <div class="card-title">${it.filename || it.url}</div>
-                <div class="card-subtitle">${it.is_telegram ? '⚡ Telegram MTProto' : '🌐 HTTP Stream'} • ${it.parts} connections • 📁 ${saveLocation}</div>
+              <div class="card-left">
+                <div class="file-icon">${getFileIcon(title)}</div>
+                <div class="card-info">
+                  <div class="card-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+                  <div class="card-subtitle" title="${escapeHtml(saveLocation)}">
+                    ${it.is_telegram ? '⚡ Telegram' : '🌐 HTTP'} · ${it.parts} conn · 📁 ${escapeHtml(saveLocation)}
+                  </div>
+                </div>
               </div>
               <div class="card-actions">
-                ${it.status === 'Downloading' ? `
+                ${it.status === 'Completed' ? `
+                  <button class="btn-icon" onclick="openFile('${it.id}')" title="Open File">▶</button>
+                  <button class="btn-icon" onclick="openFolder('${it.id}')" title="Show in Folder">📂</button>
+                ` : it.status === 'Downloading' ? `
                   <button class="btn-icon" onclick="pauseItem('${it.id}')" title="Pause">⏸</button>
                 ` : `
-                  <button class="btn-icon" onclick="resumeItem('${it.id}')" title="Resume">▶</button>
+                  <button class="btn-icon" onclick="resumeItem('${it.id}')" title="${it.status === 'Error' ? 'Retry' : 'Resume'}">${it.status === 'Error' ? '↻' : '▶'}</button>
                 `}
-                <button class="btn-icon" onclick="deleteItem('${it.id}')" title="Delete">🗑</button>
+                <button class="btn-icon" onclick="deleteItem('${it.id}')" title="Remove">🗑</button>
               </div>
             </div>
 
             <div class="progress-bar-bg">
-              <div class="progress-bar-fill" style="width: ${pct}%"></div>
+              <div class="progress-bar-fill ${barClass}" style="width: ${pct}%"></div>
             </div>
 
             <div class="card-footer">
               <div>
                 <span class="status-badge status-${it.status}">${it.status}</span>
-                <span style="margin-left: 0.5rem;">${pct}% (${downloaded} / ${total})</span>
+                <span style="margin-left: 0.45rem;">${pct}% (${downloaded} / ${total})</span>
               </div>
               <div>
-                ${it.status === 'Downloading' ? `<span>${speed} • ETA: ${it.eta}</span>` : ''}
-                ${it.error_message ? `<span style="color: var(--danger);">${it.error_message}</span>` : ''}
+                ${it.status === 'Downloading' ? `<span>${speed} · ETA: ${it.eta || '--'}</span>` : ''}
+                ${it.error_message ? `<span style="color: var(--danger);" title="${escapeHtml(it.error_message)}">${escapeHtml(it.error_message)}</span>` : ''}
               </div>
             </div>
           </div>
@@ -392,29 +731,36 @@
 
     async function pauseItem(id) { await fetch('/api/queue/pause?id=' + id); loadQueue(); }
     async function resumeItem(id) { await fetch('/api/queue/resume?id=' + id); loadQueue(); }
-    async function deleteItem(id) {
-      if (confirm('Remove this download from the queue?')) {
-        await fetch('/api/queue/delete?id=' + id);
-        loadQueue();
-      }
-    }
+    async function deleteItem(id) { await fetch('/api/queue/delete?id=' + id); loadQueue(); }
+    async function openFile(id) { await fetch('/api/queue/open-file?id=' + id); }
+    async function openFolder(id) { await fetch('/api/queue/open-folder?id=' + id); }
     async function pauseAll() { await fetch('/api/queue/pause-all'); loadQueue(); }
     async function resumeAll() { await fetch('/api/queue/resume-all'); loadQueue(); }
+    async function clearCompleted() { await fetch('/api/queue/clear-completed'); loadQueue(); }
 
-    async function openAddModal(prefillUrl = '') {
+    // Add Download Modal
+    function openAddModal(prefillUrl = '') {
       document.getElementById('addUrl').value = prefillUrl;
-      if (!defaultDownloadDir) {
-        try {
-          const resp = await fetch('/api/settings/get');
-          const s = await resp.json();
-          defaultDownloadDir = s.download_dir;
-        } catch (e) {}
-      }
-      document.getElementById('addSaveDir').value = defaultDownloadDir;
+      document.getElementById('addFilename').value = '';
+      document.getElementById('addSaveDir').value = '';
+      detectLinkType();
       document.getElementById('addModal').classList.add('active');
     }
-
     function closeAddModal() { document.getElementById('addModal').classList.remove('active'); }
+
+    function detectLinkType() {
+      const val = document.getElementById('addUrl').value.trim();
+      const hint = document.getElementById('linkTypeHint');
+      if (!val) { hint.style.display = 'none'; return; }
+      hint.style.display = 'block';
+      if (val.includes('t.me/')) {
+        hint.textContent = tgStatus.state === 'Connected'
+          ? '⚡ Telegram link detected (MTProto direct stream)'
+          : '⚠️ Telegram link detected — click "Telegram" in sidebar to sign in first';
+      } else {
+        hint.textContent = '🌐 Direct HTTP/HTTPS multi-connection stream';
+      }
+    }
 
     async function submitAddDownload() {
       const url = document.getElementById('addUrl').value.trim();
@@ -423,22 +769,226 @@
       const parts = parseInt(document.getElementById('addParts').value) || 16;
       if (!url) return;
 
+      if (url.includes('t.me/') && tgStatus.state !== 'Connected') {
+        closeAddModal();
+        openTelegramModal();
+        showToast('Sign in to Telegram to download t.me links');
+        return;
+      }
+
       await fetch('/api/queue/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url, filename: fn, save_dir: saveDir, parts })
       });
-
       closeAddModal();
       loadQueue();
-      showToast('Download added to queue!');
+      showToast('Download added to queue');
+    }
+
+    // Telegram Status & Auth Modal
+    async function pollTelegramStatus() {
+      try {
+        const resp = await fetch('/api/telegram/status');
+        tgStatus = await resp.json();
+        updateTelegramUI();
+      } catch (e) {}
+    }
+
+    function updateTelegramUI() {
+      const dot = document.getElementById('tgDot');
+      const title = document.getElementById('tgPillTitle');
+      const sub = document.getElementById('tgPillSub');
+      const gate = document.getElementById('scraperAuthGate');
+      const logoutBtn = document.getElementById('btnSettingsLogout');
+
+      dot.className = 'tg-dot';
+      if (tgStatus.state === 'Connected') {
+        dot.classList.add('connected');
+        title.textContent = tgStatus.username ? '@' + tgStatus.username : (tgStatus.user_first_name || 'Connected');
+        sub.textContent = 'Connected · MTProto';
+        gate.style.display = 'none';
+        logoutBtn.style.display = 'inline-flex';
+      } else if (['Connecting', 'AwaitingQR', 'AwaitingCode', 'Awaiting2FA'].includes(tgStatus.state)) {
+        dot.classList.add('connecting');
+        title.textContent = 'Telegram';
+        sub.textContent = tgStatus.state === 'Connecting' ? 'Connecting...' : 'Signing in...';
+        gate.style.display = 'block';
+        logoutBtn.style.display = 'none';
+      } else if (tgStatus.state === 'Error' || tgStatus.state === 'FloodWait') {
+        dot.classList.add('error');
+        title.textContent = 'Telegram Error';
+        sub.textContent = tgStatus.error || 'Click to fix';
+        gate.style.display = 'block';
+        logoutBtn.style.display = 'none';
+      } else {
+        title.textContent = 'Telegram';
+        sub.textContent = tgStatus.has_credentials ? 'Not signed in · Click' : 'Setup required · Click';
+        gate.style.display = 'block';
+        logoutBtn.style.display = 'none';
+      }
+
+      if (document.getElementById('tgModal').classList.contains('active')) {
+        syncTgModalView();
+      }
+    }
+
+    function openTelegramModal() {
+      document.getElementById('tgModal').classList.add('active');
+      syncTgModalView();
+      if (tgStatus.has_credentials && tgStatus.state === 'Disconnected') {
+        startQRLogin();
+      }
+    }
+
+    function closeTelegramModal() {
+      document.getElementById('tgModal').classList.remove('active');
+    }
+
+    function syncTgModalView() {
+      const errBox = document.getElementById('tgAuthError');
+      if (tgStatus.error) {
+        errBox.textContent = tgStatus.error;
+        errBox.classList.add('visible');
+      } else {
+        errBox.classList.remove('visible');
+      }
+
+      const sCreds = document.getElementById('tgStepCreds');
+      const sLogin = document.getElementById('tgStepLogin');
+      const s2FA = document.getElementById('tgStep2FA');
+      const sConn = document.getElementById('tgStepConnected');
+      sCreds.style.display = 'none';
+      sLogin.style.display = 'none';
+      s2FA.style.display = 'none';
+      sConn.style.display = 'none';
+
+      if (!tgStatus.has_credentials || tgStatus.state === 'NeedsCredentials') {
+        document.getElementById('tgModalTitle').textContent = 'Telegram API Setup';
+        sCreds.style.display = 'block';
+      } else if (tgStatus.state === 'Connected') {
+        document.getElementById('tgModalTitle').textContent = 'Telegram Account';
+        document.getElementById('tgConnName').textContent = (tgStatus.user_first_name || 'User') + (tgStatus.username ? ` (@${tgStatus.username})` : '');
+        sConn.style.display = 'block';
+      } else if (tgStatus.state === 'Awaiting2FA') {
+        document.getElementById('tgModalTitle').textContent = 'Two-Step Verification';
+        document.getElementById('tg2faHint').textContent = tgStatus.password_hint ? `(Hint: ${tgStatus.password_hint})` : '';
+        s2FA.style.display = 'block';
+      } else {
+        document.getElementById('tgModalTitle').textContent = 'Sign In to Telegram';
+        sLogin.style.display = 'block';
+        if (tgStatus.qr_image_data_url) {
+          document.getElementById('tgQrImg').src = tgStatus.qr_image_data_url;
+          document.getElementById('tgQrImg').style.display = 'block';
+          document.getElementById('tgQrLoading').style.display = 'none';
+        }
+        if (tgStatus.state === 'AwaitingCode') {
+          switchAuthTab('phone', true);
+          document.getElementById('phoneInputGroup').style.display = 'none';
+          document.getElementById('codeInputGroup').style.display = 'block';
+          document.getElementById('tgCodeSentVia').textContent = tgStatus.code_sent_via || 'Verification code sent';
+        }
+      }
+    }
+
+    function showCredsEditor() {
+      document.getElementById('tgStepLogin').style.display = 'none';
+      document.getElementById('tgStepCreds').style.display = 'block';
+      if (tgStatus.api_id) document.getElementById('tgApiIdInput').value = tgStatus.api_id;
+    }
+
+    async function saveTgCredentials() {
+      const api_id = parseInt(document.getElementById('tgApiIdInput').value);
+      const api_hash = document.getElementById('tgApiHashInput').value.trim();
+      const resp = await fetch('/api/telegram/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_id, api_hash })
+      });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+      if (!tgStatus.error) {
+        setTimeout(startQRLogin, 600);
+      }
+    }
+
+    function switchAuthTab(tab, skipQRCall = false) {
+      document.getElementById('tabBtnQR').classList.toggle('active', tab === 'qr');
+      document.getElementById('tabBtnPhone').classList.toggle('active', tab === 'phone');
+      document.getElementById('authPaneQR').style.display = tab === 'qr' ? 'block' : 'none';
+      document.getElementById('authPanePhone').style.display = tab === 'phone' ? 'block' : 'none';
+      if (tab === 'qr' && !skipQRCall) startQRLogin();
+    }
+
+    async function startQRLogin() {
+      document.getElementById('tgQrImg').style.display = 'none';
+      document.getElementById('tgQrLoading').style.display = 'block';
+      const resp = await fetch('/api/telegram/auth/qr', { method: 'POST' });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+    }
+
+    function resetToPhone() {
+      document.getElementById('phoneInputGroup').style.display = 'block';
+      document.getElementById('codeInputGroup').style.display = 'none';
+    }
+
+    async function sendTgCode() {
+      const phone = document.getElementById('tgPhoneInput').value.trim();
+      const resp = await fetch('/api/telegram/auth/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone })
+      });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+    }
+
+    async function verifyTgCode() {
+      const code = document.getElementById('tgCodeInput').value.trim();
+      const resp = await fetch('/api/telegram/auth/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+    }
+
+    async function verifyTg2FA() {
+      const password = document.getElementById('tg2faInput').value;
+      const resp = await fetch('/api/telegram/auth/verify-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+    }
+
+    async function logoutTelegram() {
+      const resp = await fetch('/api/telegram/auth/logout', { method: 'POST' });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+      showToast('Signed out of Telegram');
+    }
+
+    async function reconnectTelegram() {
+      const resp = await fetch('/api/telegram/reconnect', { method: 'POST' });
+      tgStatus = await resp.json();
+      updateTelegramUI();
+      showToast('Reconnecting to Telegram...');
     }
 
     // Scraper
     async function scanChannel() {
+      if (tgStatus.state !== 'Connected') {
+        openTelegramModal();
+        return;
+      }
       const url = document.getElementById('scraperUrl').value.trim();
       const limit = parseInt(document.getElementById('scraperLimit').value) || 100;
-      if (!url) return alert('Enter a Telegram channel link');
+      if (!url) return showToast('Enter a Telegram channel link');
 
       document.getElementById('scraperLoading').style.display = 'block';
       document.getElementById('scraperResults').style.display = 'none';
@@ -449,27 +999,24 @@
         document.getElementById('scraperLoading').style.display = 'none';
 
         if (!resp.ok || data.error) {
-          alert('Scrape failed: ' + (data.error || 'Unknown error'));
+          showToast('Scrape failed: ' + (data.error || 'Unknown error'));
           return;
         }
 
         currentScrapedItems = data;
         document.getElementById('scraperCount').textContent = `Found ${data.length} files`;
-        const tbody = document.getElementById('scraperTableBody');
-
-        tbody.innerHTML = data.map((item, idx) => `
+        document.getElementById('scraperTableBody').innerHTML = data.map((item, idx) => `
           <tr>
             <td><input type="checkbox" class="scraper-check" data-idx="${idx}" checked></td>
-            <td><b>${item.filename}</b></td>
+            <td><b>${escapeHtml(item.filename)}</b></td>
             <td>${formatBytes(item.size)}</td>
             <td>${new Date(item.date).toLocaleDateString()}</td>
           </tr>
         `).join('');
-
         document.getElementById('scraperResults').style.display = 'block';
       } catch (e) {
         document.getElementById('scraperLoading').style.display = 'none';
-        alert('Network error: ' + e.message);
+        showToast('Network error: ' + e.message);
       }
     }
 
@@ -484,18 +1031,17 @@
         const idx = parseInt(c.getAttribute('data-idx'));
         if (currentScrapedItems[idx]) selected.push(currentScrapedItems[idx]);
       });
+      if (selected.length === 0) return showToast('No files selected');
 
-      if (selected.length === 0) return alert('No files selected');
-
+      const saveDir = document.getElementById('scraperSaveDir').value.trim();
       for (const item of selected) {
         await fetch('/api/queue/add', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: item.post_link, filename: item.filename, parts: 16 })
+          body: JSON.stringify({ url: item.post_link, filename: item.filename, save_dir: saveDir, parts: 16 })
         });
       }
-
-      showToast(`Added ${selected.length} files to download queue!`);
+      showToast(`Added ${selected.length} files to queue`);
       switchTab('downloads');
       loadQueue();
     }
@@ -505,40 +1051,58 @@
       try {
         const resp = await fetch('/api/settings/get');
         const s = await resp.json();
-        defaultDownloadDir = s.download_dir;
-        document.getElementById('cfgDownloadDir').value = s.download_dir;
-        document.getElementById('cfgTempDir').value = s.temp_dir;
-        document.getElementById('cfgMaxConcurrent').value = s.max_concurrent;
-        document.getElementById('cfgDefaultParts').value = s.default_parts;
-        document.getElementById('cfgClipboard').checked = s.clipboard_watcher;
+        document.getElementById('cfgDownloadDir').value = s.download_dir || '';
+        document.getElementById('cfgTempDir').value = s.temp_dir || '';
+        document.getElementById('cfgMaxConcurrent').value = s.max_concurrent || 3;
+        document.getElementById('cfgDefaultParts').value = s.default_parts || 16;
+        document.getElementById('cfgClipboard').checked = !!s.clipboard_watcher;
+        const cats = s.category_dirs || {};
+        ['videos','music','documents','archives','programs','images'].forEach(k => {
+          document.getElementById('cat_' + k).value = cats[k] || '';
+        });
       } catch (e) {}
     }
 
     async function saveSettings() {
+      const category_dirs = {};
+      ['videos','music','documents','archives','programs','images'].forEach(k => {
+        const val = document.getElementById('cat_' + k).value.trim();
+        if (val) category_dirs[k] = val;
+      });
       const payload = {
         download_dir: document.getElementById('cfgDownloadDir').value.trim(),
         temp_dir: document.getElementById('cfgTempDir').value.trim(),
+        category_dirs,
         max_concurrent: parseInt(document.getElementById('cfgMaxConcurrent').value) || 3,
         default_parts: parseInt(document.getElementById('cfgDefaultParts').value) || 16,
         clipboard_watcher: document.getElementById('cfgClipboard').checked
       };
-
       await fetch('/api/settings/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      defaultDownloadDir = payload.download_dir;
-      showToast('Settings saved successfully!');
+      showToast('Settings saved');
+    }
+
+    // Clipboard Banner
+    function acceptClipboardLink() {
+      const url = pendingClipUrl;
+      dismissClipboardLink();
+      openAddModal(url);
+    }
+    function dismissClipboardLink() {
+      pendingClipUrl = '';
+      document.getElementById('clipBanner').classList.remove('active');
     }
 
     function showToast(msg) {
       const c = document.getElementById('toastContainer');
       const t = document.createElement('div');
       t.className = 'toast';
-      t.innerHTML = `<span>⚡</span> <span>${msg}</span>`;
+      t.innerHTML = `<span>⚡</span> <span>${escapeHtml(msg)}</span>`;
       c.appendChild(t);
-      setTimeout(() => t.remove(), 4000);
+      setTimeout(() => t.remove(), 3500);
     }
 
     function formatBytes(bytes) {
@@ -549,18 +1113,23 @@
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
     }
 
-    // Auto-refresh queue every 1s
-    setInterval(loadQueue, 1000);
-    loadQueue();
+    function escapeHtml(s) {
+      return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
 
-    // Check for clipboard events
+    setInterval(loadQueue, 750);
+    setInterval(pollTelegramStatus, 1500);
+    loadQueue();
+    pollTelegramStatus();
+
     setInterval(async () => {
       try {
         const resp = await fetch('/api/clipboard/pop');
         const data = await resp.json();
         if (data && data.url) {
-          openAddModal(data.url);
-          showToast('Clipboard link detected!');
+          pendingClipUrl = data.url;
+          document.getElementById('clipBannerUrl').textContent = data.url;
+          document.getElementById('clipBanner').classList.add('active');
         }
       } catch (e) {}
     }, 1200);

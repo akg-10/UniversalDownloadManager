@@ -38,9 +38,11 @@ type DownloadItem struct {
 
 // Settings stores user configuration.
 type Settings struct {
-	DownloadDir      string `json:"download_dir"`
-	TempDir          string `json:"temp_dir"`
-	MaxConcurrent    int    `json:"max_concurrent"`
-	DefaultParts     int    `json:"default_parts"`
-	ClipboardWatcher bool   `json:"clipboard_watcher"`
+	SchemaVersion    int               `json:"schema_version,omitempty"`
+	DownloadDir      string            `json:"download_dir"`
+	TempDir          string            `json:"temp_dir"`
+	CategoryDirs     map[string]string `json:"category_dirs,omitempty"`
+	MaxConcurrent    int               `json:"max_concurrent"`
+	DefaultParts     int               `json:"default_parts"`
+	ClipboardWatcher bool              `json:"clipboard_watcher"`
 }

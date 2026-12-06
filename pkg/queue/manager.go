@@ -33,15 +33,17 @@ type Manager struct {
 func DefaultSettings() Settings {
 	home, _ := os.UserHomeDir()
 	downloads := filepath.Join(home, "Downloads")
-	temp := filepath.Join(os.TempDir(), "AntigravityDM")
+	temp := filepath.Join(os.TempDir(), "UniversalDownloadManager")
 	_ = os.MkdirAll(downloads, 0755)
 	_ = os.MkdirAll(temp, 0755)
 
 	return Settings{
+		SchemaVersion:    1,
 		DownloadDir:      downloads,
 		TempDir:          temp,
+		CategoryDirs:     make(map[string]string),
 		MaxConcurrent:    3,
-		DefaultParts:     8,
+		DefaultParts:     16,
 		ClipboardWatcher: true,
 	}
 }
@@ -105,6 +107,17 @@ func (m *Manager) UpdateSettings(s Settings) error {
 		_ = os.MkdirAll(s.TempDir, 0755)
 		m.settings.TempDir = s.TempDir
 	}
+	if s.CategoryDirs != nil {
+		cleaned := make(map[string]string)
+		for k, v := range s.CategoryDirs {
+			v = strings.TrimSpace(v)
+			if v != "" {
+				_ = os.MkdirAll(v, 0755)
+				cleaned[k] = v
+			}
+		}
+		m.settings.CategoryDirs = cleaned
+	}
 	if s.MaxConcurrent > 0 {
 		m.settings.MaxConcurrent = s.MaxConcurrent
 	}
@@ -112,8 +125,35 @@ func (m *Manager) UpdateSettings(s Settings) error {
 		m.settings.DefaultParts = s.DefaultParts
 	}
 	m.settings.ClipboardWatcher = s.ClipboardWatcher
+	m.settings.SchemaVersion = 1
 
 	return m.saveSettings()
+}
+
+func (m *Manager) GetItem(id string) (*DownloadItem, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, it := range m.items {
+		if it.ID == id {
+			cp := *it
+			return &cp, true
+		}
+	}
+	return nil, false
+}
+
+func (m *Manager) ClearCompleted() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	filtered := make([]*DownloadItem, 0, len(m.items))
+	for _, it := range m.items {
+		if it.Status != StatusCompleted {
+			filtered = append(filtered, it)
+		}
+	}
+	m.items = filtered
+	m.saveQueue()
+	m.notifyUpdate()
 }
 
 func (m *Manager) GetItems() []*DownloadItem {
@@ -375,6 +415,10 @@ func (m *Manager) startDownloadWorker(item *DownloadItem) {
 			finalName = item.Filename
 		}
 		item.Filename = finalName
+		if item.CustomDir == "" {
+			downloadDir = resolveCategoryDir(finalName, m.settings)
+			_ = os.MkdirAll(downloadDir, 0755)
+		}
 		finalPath := filepath.Join(downloadDir, finalName)
 
 		if filepath.Clean(state.Destination) != filepath.Clean(finalPath) {
@@ -455,4 +499,32 @@ func moveFile(src, dst string) error {
 	}
 	_ = in.Close()
 	return os.Remove(src)
+}
+
+func resolveCategoryDir(filename string, s Settings) string {
+	if len(s.CategoryDirs) == 0 {
+		return s.DownloadDir
+	}
+	ext := strings.ToLower(filepath.Ext(filename))
+	var cat string
+	switch ext {
+	case ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".flv", ".wmv":
+		cat = "videos"
+	case ".mp3", ".flac", ".wav", ".aac", ".ogg", ".m4a", ".opus":
+		cat = "music"
+	case ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".epub":
+		cat = "documents"
+	case ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".iso":
+		cat = "archives"
+	case ".exe", ".msi", ".msix", ".dmg", ".pkg", ".deb", ".appimage":
+		cat = "programs"
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".raw":
+		cat = "images"
+	}
+	if cat != "" {
+		if dir := strings.TrimSpace(s.CategoryDirs[cat]); dir != "" {
+			return dir
+		}
+	}
+	return s.DownloadDir
 }

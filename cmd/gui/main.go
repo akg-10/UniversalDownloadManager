@@ -19,44 +19,69 @@ import (
 	"dm-engine/pkg/clipboard"
 	"dm-engine/pkg/dialog"
 	"dm-engine/pkg/queue"
-	"dm-engine/pkg/tgbridge"
-	"dm-engine/pkg/tgscraper"
+	"dm-engine/pkg/tgauth"
 
-	"github.com/gotd/td/session"
-	"github.com/gotd/td/telegram"
-	"github.com/gotd/td/tg"
 	"github.com/jchv/go-webview2"
+	"golang.org/x/sys/windows"
 )
 
 //go:embed all:web
 var webFS embed.FS
 
-type AppConfig struct {
-	APIID    int    `json:"api_id"`
-	APIHash  string `json:"api_hash"`
-	BotToken string `json:"bot_token,omitempty"`
-}
+// Optional build-time Telegram app credentials injected via -ldflags.
+var (
+	defaultAPIIDStr string
+	defaultAPIHash  string
+)
 
-func loadAppConfig(path string) AppConfig {
-	var cfg AppConfig
-	data, err := os.ReadFile(path)
-	if err == nil {
-		_ = json.Unmarshal(data, &cfg)
+const appWindowTitle = "Universal Download Manager"
+
+func resolveDataDir(flagVal string) string {
+	if flagVal != "" {
+		return flagVal
 	}
-	return cfg
+	exePath, err := os.Executable()
+	if err == nil {
+		exeDir := filepath.Dir(exePath)
+		if _, err := os.Stat(filepath.Join(exeDir, "portable.flag")); err == nil {
+			return filepath.Join(exeDir, "tg-data")
+		}
+		// Preserve existing local tg-data folder if already present next to executable
+		if info, err := os.Stat(filepath.Join(exeDir, "tg-data")); err == nil && info.IsDir() {
+			return filepath.Join(exeDir, "tg-data")
+		}
+	}
+	// Preserve ./tg-data if launched from a dev directory that already has it
+	if info, err := os.Stat("tg-data"); err == nil && info.IsDir() {
+		return "tg-data"
+	}
+
+	if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+		return filepath.Join(localAppData, "UniversalDownloadManager")
+	}
+	if cfgDir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(cfgDir, "UniversalDownloadManager")
+	}
+	return "tg-data"
 }
 
 func main() {
+	mutexHandle, ok := dialog.AcquireSingleInstance(appWindowTitle)
+	if !ok {
+		return
+	}
+	if mutexHandle != 0 {
+		defer windows.CloseHandle(mutexHandle)
+	}
+
 	portFlag := flag.Int("port", 8080, "Port for internal service")
-	dataDirFlag := flag.String("data-dir", "./tg-data", "Data directory")
+	dataDirFlag := flag.String("data-dir", "", "Data directory")
 	flag.Parse()
 
-	_ = os.MkdirAll(*dataDirFlag, 0700)
-	configPath := filepath.Join(*dataDirFlag, "config.json")
-	savedCfg := loadAppConfig(configPath)
+	dataDir := resolveDataDir(*dataDirFlag)
+	_ = os.MkdirAll(dataDir, 0700)
 
-	apiID := savedCfg.APIID
-	apiHash := savedCfg.APIHash
+	defaultAPIID, _ := strconv.Atoi(defaultAPIIDStr)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -68,7 +93,7 @@ func main() {
 		cancel()
 	}()
 
-	// Clipboard queue for frontend pop
+	// Clipboard queue for frontend banner
 	var clipMu sync.Mutex
 	var pendingClipboardLink string
 	onClipLink := func(link string) {
@@ -77,82 +102,14 @@ func main() {
 		clipMu.Unlock()
 	}
 
-	// Initialize Queue Manager
-	queueMgr := queue.NewManager(*dataDirFlag, *portFlag, nil)
+	queueMgr := queue.NewManager(dataDir, *portFlag, nil)
 	defer queueMgr.Stop()
 
-	// Start Clipboard Watcher
 	go clipboard.Watch(ctx, onClipLink)
 
-	// Launch Telegram Client in background if credentials exist
-	var tgClient *telegram.Client
-	var tgRaw *tg.Client
-	var scraper *tgscraper.ChannelScraper
-	var resolver *tgbridge.Resolver
-	var dcClients = make(map[int]*tg.Client)
-	var dcMu sync.RWMutex
+	tgMgr := tgauth.NewManager(ctx, dataDir, defaultAPIID, defaultAPIHash)
+	tgMgr.Start()
 
-	getDCClient := func(ctx context.Context, dcID int) (*tg.Client, error) {
-		if tgClient == nil {
-			return nil, fmt.Errorf("telegram client not active")
-		}
-		dcMu.RLock()
-		c, ok := dcClients[dcID]
-		dcMu.RUnlock()
-		if ok {
-			return c, nil
-		}
-
-		dcMu.Lock()
-		defer dcMu.Unlock()
-		if c, ok := dcClients[dcID]; ok {
-			return c, nil
-		}
-
-		fmt.Printf("[+] Establishing connection to Telegram Media DC %d...\n", dcID)
-		invoker, err := tgClient.DC(ctx, dcID, 32)
-		if err != nil {
-			invoker, err = tgClient.MediaOnly(ctx, dcID, 32)
-			if err != nil {
-				return nil, err
-			}
-		}
-		c = tg.NewClient(invoker)
-		dcClients[dcID] = c
-		return c, nil
-	}
-
-	if apiID != 0 && apiHash != "" {
-		sessionPath := filepath.Join(*dataDirFlag, "session.json")
-		tgClient = telegram.NewClient(apiID, apiHash, telegram.Options{
-			SessionStorage: &session.FileStorage{Path: sessionPath},
-			NoUpdates:      true,
-		})
-
-		go func() {
-			_ = tgClient.Run(ctx, func(cCtx context.Context) error {
-				pool, err := tgClient.Pool(32)
-				if err == nil {
-					tgRaw = tg.NewClient(pool)
-				} else {
-					tgRaw = tgClient.API()
-				}
-				resolver = tgbridge.NewResolver(tgClient.API())
-				_ = resolver.PopulateDialogs(cCtx)
-				scraper = tgscraper.NewChannelScraper(tgClient.API())
-
-				user, err := tgClient.Self(cCtx)
-				if err == nil {
-					fmt.Printf("[+] Telegram connected as %s (@%s)\n", user.FirstName, user.Username)
-				}
-
-				<-cCtx.Done()
-				return nil
-			})
-		}()
-	}
-
-	// Setup HTTP Handlers
 	mux := http.NewServeMux()
 
 	// 1. Embedded UI
@@ -193,37 +150,24 @@ func main() {
 
 		item, err := queueMgr.AddItem(req.URL, req.Filename, req.SaveDir, req.Parts)
 		if err != nil {
-			http.Error(w, fmt.Sprintf(`{"error": "%s"}`, err.Error()), http.StatusBadRequest)
+			http.Error(w, fmt.Sprintf(`{"error": %q}`, err.Error()), http.StatusBadRequest)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(item)
 	})
 
-	mux.HandleFunc("/api/dialog/select-folder", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		folder, err := dialog.SelectFolder()
-		if err != nil {
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"path": folder})
-	})
-
 	mux.HandleFunc("/api/queue/pause", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("id")
-		_ = queueMgr.PauseItem(id)
+		_ = queueMgr.PauseItem(r.URL.Query().Get("id"))
 		w.WriteHeader(http.StatusOK)
 	})
 
 	mux.HandleFunc("/api/queue/resume", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("id")
-		_ = queueMgr.ResumeItem(id)
+		_ = queueMgr.ResumeItem(r.URL.Query().Get("id"))
 		w.WriteHeader(http.StatusOK)
 	})
 
 	mux.HandleFunc("/api/queue/delete", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("id")
-		_ = queueMgr.DeleteItem(id, false)
+		_ = queueMgr.DeleteItem(r.URL.Query().Get("id"), false)
 		w.WriteHeader(http.StatusOK)
 	})
 
@@ -237,7 +181,58 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// 3. Settings API
+	mux.HandleFunc("/api/queue/clear-completed", func(w http.ResponseWriter, r *http.Request) {
+		queueMgr.ClearCompleted()
+		w.WriteHeader(http.StatusOK)
+	})
+
+	mux.HandleFunc("/api/queue/open-file", func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		item, ok := queueMgr.GetItem(id)
+		if !ok || item.Destination == "" {
+			http.Error(w, "file not found", http.StatusNotFound)
+			return
+		}
+		if err := dialog.OpenFile(item.Destination); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	mux.HandleFunc("/api/queue/open-folder", func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("id")
+		item, ok := queueMgr.GetItem(id)
+		if !ok {
+			http.Error(w, "item not found", http.StatusNotFound)
+			return
+		}
+		target := item.Destination
+		if target == "" {
+			target = item.CustomDir
+		}
+		if target == "" {
+			target = queueMgr.GetSettings().DownloadDir
+		}
+		if err := dialog.OpenFolderAndSelect(target); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// 3. Modern Chrome-style Folder Picker API
+	mux.HandleFunc("/api/dialog/select-folder", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		folder, err := dialog.SelectFolder()
+		if err != nil {
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"path": folder})
+	})
+
+	// 4. Settings API
 	mux.HandleFunc("/api/settings/get", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(queueMgr.GetSettings())
@@ -245,26 +240,116 @@ func main() {
 
 	mux.HandleFunc("/api/settings/save", func(w http.ResponseWriter, r *http.Request) {
 		var s queue.Settings
-		_ = json.NewDecoder(r.Body).Decode(&s)
-		_ = queueMgr.UpdateSettings(s)
+		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := queueMgr.UpdateSettings(s); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// 4. Scraper API
-	mux.HandleFunc("/api/scraper/scan", func(w http.ResponseWriter, r *http.Request) {
+	// 5. Telegram Status & In-App Auth API
+	mux.HandleFunc("/api/telegram/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if scraper == nil {
-			http.Error(w, `{"error": "Telegram client is connecting or not configured"}`, http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	mux.HandleFunc("/api/telegram/credentials", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var req struct {
+			APIID   int    `json:"api_id"`
+			APIHash string `json:"api_hash"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := tgMgr.SetCredentials(req.APIID, req.APIHash); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 			return
 		}
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
 
+	mux.HandleFunc("/api/telegram/auth/qr", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := tgMgr.StartQRLogin(); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	mux.HandleFunc("/api/telegram/auth/send-code", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var req struct {
+			Phone string `json:"phone"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := tgMgr.SendCode(req.Phone); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	mux.HandleFunc("/api/telegram/auth/verify-code", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var req struct {
+			Code string `json:"code"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := tgMgr.VerifyCode(req.Code); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	mux.HandleFunc("/api/telegram/auth/verify-2fa", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var req struct {
+			Password string `json:"password"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := tgMgr.Verify2FA(req.Password); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	mux.HandleFunc("/api/telegram/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := tgMgr.Logout(); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	mux.HandleFunc("/api/telegram/reconnect", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		tgMgr.Reconnect()
+		_ = json.NewEncoder(w).Encode(tgMgr.GetStatus())
+	})
+
+	// 6. Scraper API
+	mux.HandleFunc("/api/scraper/scan", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		chURL := r.URL.Query().Get("url")
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 {
 			limit = 100
 		}
 
-		items, err := scraper.ScrapeChannel(r.Context(), chURL, limit)
+		items, err := tgMgr.ScrapeChannel(r.Context(), chURL, limit)
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
@@ -273,7 +358,7 @@ func main() {
 		_ = json.NewEncoder(w).Encode(items)
 	})
 
-	// 5. Clipboard Pop API
+	// 7. Clipboard Pop API
 	mux.HandleFunc("/api/clipboard/pop", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		clipMu.Lock()
@@ -287,21 +372,14 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]string{})
 	})
 
-	// 6. Telegram Streaming API
+	// 8. Telegram Streaming API
 	mux.HandleFunc("/stream", func(w http.ResponseWriter, r *http.Request) {
 		targetLink := r.URL.Query().Get("link")
-		if resolver == nil || tgRaw == nil {
-			http.Error(w, "telegram client initializing", http.StatusServiceUnavailable)
+		if targetLink == "" {
+			http.Error(w, "missing link parameter", http.StatusBadRequest)
 			return
 		}
-
-		meta, err := resolver.ResolveLink(r.Context(), targetLink)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("resolve error: %v", err), http.StatusNotFound)
-			return
-		}
-
-		tgbridge.StreamTelegramFile(r.Context(), tgRaw, getDCClient, meta, w, r)
+		tgMgr.StreamFile(r.Context(), targetLink, w, r)
 	})
 
 	server := &http.Server{
@@ -313,33 +391,31 @@ func main() {
 		_ = server.ListenAndServe()
 	}()
 
-	// Wait 250ms for server to bind
 	time.Sleep(250 * time.Millisecond)
 
 	appURL := fmt.Sprintf("http://127.0.0.1:%d", *portFlag)
-	fmt.Printf("[+] Universal Download Manager GUI running at %s\n", appURL)
 
-	// Launch Native Windows WebView2 Desktop Window
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:     false,
 		AutoFocus: true,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "Universal Download Manager",
-			Width:  1120,
-			Height: 740,
+			Title:  appWindowTitle,
+			Width:  1180,
+			Height: 780,
 			IconId: 2,
 			Center: true,
 		},
 	})
 
 	if w == nil {
-		fmt.Printf("[-] Failed to create native window. Access the GUI via your browser at %s\n", appURL)
+		fmt.Printf("[-] Failed to create native window. Open %s in your browser.\n", appURL)
 		<-ctx.Done()
 		return
 	}
 
 	defer w.Destroy()
-	w.SetSize(1120, 740, webview2.HintNone)
+	dialog.EnableDarkTitleBar(uintptr(w.Window()))
+	w.SetSize(1180, 780, webview2.HintNone)
 	w.Navigate(appURL)
 	w.Run()
 }

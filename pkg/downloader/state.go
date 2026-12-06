@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 )
 
 // ChunkState represents the download state of an individual byte slice.
@@ -14,6 +15,16 @@ type ChunkState struct {
 	End        int64 `json:"end"`
 	Downloaded int64 `json:"downloaded"`
 	Completed  bool  `json:"completed"`
+
+	doneFlag atomic.Bool `json:"-"`
+}
+
+func (c *ChunkState) SetCompleted(v bool) {
+	c.doneFlag.Store(v)
+}
+
+func (c *ChunkState) IsCompleted() bool {
+	return c.doneFlag.Load() || c.Completed
 }
 
 // DownloadState stores complete metadata and per-chunk progress to enable resume.
@@ -40,7 +51,26 @@ func (s *DownloadState) Save() error {
 	defer s.mu.Unlock()
 
 	statePath := StateFilePath(s.Destination)
-	data, err := json.MarshalIndent(s, "", "  ")
+	snapChunks := make([]*ChunkState, len(s.Chunks))
+	for i, c := range s.Chunks {
+		snapChunks[i] = &ChunkState{
+			Index:      c.Index,
+			Start:      c.Start,
+			End:        c.End,
+			Downloaded: atomic.LoadInt64(&c.Downloaded),
+			Completed:  c.IsCompleted(),
+		}
+	}
+	snap := DownloadState{
+		URL:          s.URL,
+		Destination:  s.Destination,
+		TotalSize:    s.TotalSize,
+		Resumable:    s.Resumable,
+		ETag:         s.ETag,
+		LastModified: s.LastModified,
+		Chunks:       snapChunks,
+	}
+	data, err := json.MarshalIndent(&snap, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to serialize state: %w", err)
 	}

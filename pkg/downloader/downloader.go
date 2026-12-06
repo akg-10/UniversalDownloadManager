@@ -178,6 +178,7 @@ func (d *Downloader) Download(ctx context.Context, targetURL string, progressCb 
 						pct = float64(dl) / float64(totalChunkBytes) * 100
 					}
 
+					done := c.IsCompleted()
 					chunkProgress[i] = ChunkProgressInfo{
 						Index:      c.Index,
 						Start:      c.Start,
@@ -185,8 +186,8 @@ func (d *Downloader) Download(ctx context.Context, targetURL string, progressCb 
 						Total:      totalChunkBytes,
 						Downloaded: dl,
 						Percentage: pct,
-						Active:     !c.Completed && dl < totalChunkBytes,
-						Completed:  c.Completed || (totalChunkBytes > 0 && dl >= totalChunkBytes),
+						Active:     !done && dl < totalChunkBytes,
+						Completed:  done || (totalChunkBytes > 0 && dl >= totalChunkBytes),
 					}
 				}
 
@@ -230,7 +231,7 @@ func (d *Downloader) Download(ctx context.Context, targetURL string, progressCb 
 	errChan := make(chan error, len(state.Chunks))
 
 	for _, chunk := range state.Chunks {
-		if chunk.Completed {
+		if chunk.IsCompleted() {
 			continue
 		}
 

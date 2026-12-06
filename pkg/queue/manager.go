@@ -160,7 +160,10 @@ func (m *Manager) GetItems() []*DownloadItem {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	copied := make([]*DownloadItem, len(m.items))
-	copy(copied, m.items)
+	for i, it := range m.items {
+		cp := *it
+		copied[i] = &cp
+	}
 	return copied
 }
 
@@ -336,6 +339,7 @@ func (m *Manager) processQueue() {
 	var toStart []*DownloadItem
 	for _, it := range m.items {
 		if it.Status == StatusQueued {
+			it.Status = StatusDownloading
 			toStart = append(toStart, it)
 			slots--
 			if slots <= 0 {

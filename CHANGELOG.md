@@ -2,6 +2,28 @@
 
 All notable changes to **Universal Download Manager (UDM)** will be documented in this file.
 
+## [1.2.0] - 2026-12-06
+
+### Added
+- **Hardened Chrome Extension & Prompt Flow**:
+  - Forward `Cookie`, `Referer`, and `User-Agent` headers from Chrome to `pkg/downloader` for authenticated/login-gated downloads.
+  - Added `Ask Where to Save (Dialog)` toggle, `Skip interception on <site>` per-domain bypass, `byExtensionId` guard, and `OFF` toolbar badge.
+  - Added direct WebView2 dispatch (`wv.Dispatch`) and `SetWindowPos` foreground surfacing so intercepted Chrome downloads immediately pop up the **Add New Download** dialog.
+  - Added Save Location & Connections prompt dialog for **Telegram Scraper** batch downloads.
+- **AI-Agent Readiness & Indexing**:
+  - Renamed Go module path to `github.com/akg-10/UniversalDownloadManager` for `pkg.go.dev` indexing and `go install`.
+  - Added `--json` and `--version` flags to `cmd/dm` (`dm.exe`) returning structured JSON (`status`, `final_url`, `file_path`, `bytes`, `duration_ms`, `connections`, `sha256`, `error`).
+  - Added `llms.txt`, `skills/universal-download-manager/SKILL.md`, and `openapi.yaml`.
+- **Production Test Suite & GitHub Actions CI/CD**:
+  - Added unit and HTTP API tests across `pkg/downloader`, `pkg/queue`, `pkg/tgauth`, and `cmd/gui` (`api_test.go`).
+  - Added `.github/workflows/ci.yml` (`go vet`, `go test`, `go test -race`) and `.github/workflows/release.yml` (automated Windows binaries + `SHA256SUMS.txt` + release notes).
+
+### Security & Fixes
+- Restricted CORS on `/api/queue/add` and `/api/settings/get` to `chrome-extension://` and `127.0.0.1` origins, and enforced `Content-Type: application/json` on POST requests.
+- Added `sanitizeFilename` in `pkg/queue` (traversal stripping, illegal Windows characters, and reserved device name guards like `CON`/`CON.txt`/`NUL`).
+- Fixed `go vet` `unsafe.Pointer` warning in `pkg/clipboard/clipboard.go` using `lstrlenW` + `RtlMoveMemory`.
+- Fixed data race in `pkg/queue/manager.go` (`GetItems()` deep-copy + `StatusDownloading` set under lock).
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

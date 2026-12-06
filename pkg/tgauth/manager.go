@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"dm-engine/pkg/tgbridge"
-	"dm-engine/pkg/tgscraper"
+	"github.com/akg-10/UniversalDownloadManager/pkg/tgbridge"
+	"github.com/akg-10/UniversalDownloadManager/pkg/tgscraper"
 
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"

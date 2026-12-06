@@ -1,0 +1,54 @@
+# Universal Download Manager (UDM)
+
+> High-speed multi-connection download manager for Windows (Go + WebView2) with a headless `--json` CLI (`dm.exe`), a local REST API (`UDM.exe`), and direct Telegram MTProto streaming.
+
+## Install
+
+```powershell
+# Install CLI directly with Go
+go install github.com/akg-10/UniversalDownloadManager/cmd/dm@latest
+
+# Or download prebuilt Windows x64 binaries (UDM.exe, dm.exe)
+# https://github.com/akg-10/UniversalDownloadManager/releases/latest
+```
+
+## CLI Usage (`dm.exe`)
+
+```powershell
+# Multi-connection download with machine-readable JSON output
+dm.exe -c 16 -d "D:\Downloads" --json "https://example.com/large-file.iso"
+
+# Custom filename
+dm.exe -c 32 -d "." -o "dataset.tar.gz" --json "https://example.com/data"
+
+# Version check
+dm.exe --version
+```
+
+JSON output schema (`stdout`):
+```json
+{
+  "status": "ok",
+  "final_url": "https://cdn.example.com/large-file.iso",
+  "file_path": "D:\\Downloads\\large-file.iso",
+  "bytes": 1073741824,
+  "duration_ms": 12450,
+  "connections": 16,
+  "sha256": "..."
+}
+```
+Exit codes: `0` success, `1` network/download/I/O error, `2` invalid flags.
+
+## Local REST API (`UDM.exe` on `http://127.0.0.1:8080`)
+
+- `POST /api/queue/add` — Enqueue a URL (`{"url": "...", "filename": "...", "save_dir": "...", "parts": 16, "prompt": false}`).
+- `GET /api/queue/list` — List active, queued, completed, and failed downloads.
+- `GET /api/queue/pause?id=<id>` / `GET /api/queue/resume?id=<id>` / `GET /api/queue/delete?id=<id>`
+- `GET /api/scraper/scan?url=<t.me_channel>&limit=100` — List downloadable media in a Telegram channel.
+- `GET /api/settings/get` — Read storage, temp chunks, and concurrency settings.
+
+## Specs & Agent Resources
+
+- [OpenAPI 3.0 Specification](openapi.yaml)
+- [Agent Skill (`SKILL.md`)](skills/universal-download-manager/SKILL.md)
+- [Source Repository](https://github.com/akg-10/UniversalDownloadManager)

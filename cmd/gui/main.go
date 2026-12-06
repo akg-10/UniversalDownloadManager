@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"dm-engine/pkg/clipboard"
-	"dm-engine/pkg/dialog"
-	"dm-engine/pkg/queue"
-	"dm-engine/pkg/tgauth"
+	"github.com/akg-10/UniversalDownloadManager/pkg/clipboard"
+	"github.com/akg-10/UniversalDownloadManager/pkg/dialog"
+	"github.com/akg-10/UniversalDownloadManager/pkg/queue"
+	"github.com/akg-10/UniversalDownloadManager/pkg/tgauth"
 
 	"github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
@@ -86,45 +86,24 @@ func main() {
 	_ = os.MkdirAll(dataDir, 0700)
 
 	defaultAPIID, _ := strconv.Atoi(defaultAPIIDStr)
+	runMain(*portFlag, dataDir, defaultAPIID, defaultAPIHash)
+}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+type InterceptedDownload struct {
+	URL      string            `json:"url"`
+	Filename string            `json:"filename,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+}
 
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-sigChan
-		cancel()
-	}()
-
-	// Clipboard queue for frontend banner
-	var clipMu sync.Mutex
-	var pendingClipboardLink string
-	onClipLink := func(link string) {
-		clipMu.Lock()
-		pendingClipboardLink = link
-		clipMu.Unlock()
-	}
-
-	// Intercepted browser download queue (opens Add Download dialog)
-	type InterceptedDownload struct {
-		URL      string            `json:"url"`
-		Filename string            `json:"filename,omitempty"`
-		Headers  map[string]string `json:"headers,omitempty"`
-	}
-	var interceptMu sync.Mutex
-	var pendingIntercepts []InterceptedDownload
-	var wvMu sync.RWMutex
-	var wvInstance webview2.WebView
-
-	queueMgr := queue.NewManager(dataDir, *portFlag, nil)
-	defer queueMgr.Stop()
-
-	go clipboard.Watch(ctx, onClipLink)
-
-	tgMgr := tgauth.NewManager(ctx, dataDir, defaultAPIID, defaultAPIHash)
-	tgMgr.Start()
-
+func newAppMux(
+	dataDir string,
+	queueMgr *queue.Manager,
+	tgMgr *tgauth.Manager,
+	onClipPop func() string,
+	onPromptNotify func(),
+	interceptMu *sync.Mutex,
+	pendingIntercepts *[]InterceptedDownload,
+) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	// 1. Embedded UI
@@ -191,23 +170,15 @@ func main() {
 				cleanName = filepath.Base(req.Filename)
 			}
 			interceptMu.Lock()
-			pendingIntercepts = append(pendingIntercepts, InterceptedDownload{
+			*pendingIntercepts = append(*pendingIntercepts, InterceptedDownload{
 				URL:      req.URL,
 				Filename: cleanName,
 				Headers:  req.Headers,
 			})
 			interceptMu.Unlock()
-			go func() {
-				dialog.BringToFront(appWindowTitle)
-				wvMu.RLock()
-				wv := wvInstance
-				wvMu.RUnlock()
-				if wv != nil {
-					wv.Dispatch(func() {
-						wv.Eval("window.checkIntercepts && window.checkIntercepts();")
-					})
-				}
-			}()
+			if onPromptNotify != nil {
+				go onPromptNotify()
+			}
 			_ = json.NewEncoder(w).Encode(map[string]bool{"prompted": true})
 			return
 		}
@@ -450,9 +421,9 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		interceptMu.Lock()
 		defer interceptMu.Unlock()
-		if len(pendingIntercepts) > 0 {
-			next := pendingIntercepts[0]
-			pendingIntercepts = pendingIntercepts[1:]
+		if len(*pendingIntercepts) > 0 {
+			next := (*pendingIntercepts)[0]
+			*pendingIntercepts = (*pendingIntercepts)[1:]
 			_ = json.NewEncoder(w).Encode(next)
 			return
 		}
@@ -461,13 +432,11 @@ func main() {
 
 	mux.HandleFunc("/api/clipboard/pop", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		clipMu.Lock()
-		defer clipMu.Unlock()
-		if pendingClipboardLink != "" {
-			link := pendingClipboardLink
-			pendingClipboardLink = ""
-			_ = json.NewEncoder(w).Encode(map[string]string{"url": link})
-			return
+		if onClipPop != nil {
+			if link := onClipPop(); link != "" {
+				_ = json.NewEncoder(w).Encode(map[string]string{"url": link})
+				return
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{})
 	})
@@ -482,8 +451,70 @@ func main() {
 		tgMgr.StreamFile(r.Context(), targetLink, w, r)
 	})
 
+	return mux
+}
+
+func runMain(portFlag int, dataDir string, defaultAPIID int, defaultAPIHash string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigChan
+		cancel()
+	}()
+
+	var clipMu sync.Mutex
+	var pendingClipboardLink string
+	onClipLink := func(link string) {
+		clipMu.Lock()
+		pendingClipboardLink = link
+		clipMu.Unlock()
+	}
+	popClip := func() string {
+		clipMu.Lock()
+		defer clipMu.Unlock()
+		link := pendingClipboardLink
+		pendingClipboardLink = ""
+		return link
+	}
+
+	var interceptMu sync.Mutex
+	var pendingIntercepts []InterceptedDownload
+	var wvMu sync.RWMutex
+	var wvInstance webview2.WebView
+
+	queueMgr := queue.NewManager(dataDir, portFlag, nil)
+	defer queueMgr.Stop()
+
+	go clipboard.Watch(ctx, onClipLink)
+
+	tgMgr := tgauth.NewManager(ctx, dataDir, defaultAPIID, defaultAPIHash)
+	tgMgr.Start()
+
+	mux := newAppMux(
+		dataDir,
+		queueMgr,
+		tgMgr,
+		popClip,
+		func() {
+			dialog.BringToFront(appWindowTitle)
+			wvMu.RLock()
+			wv := wvInstance
+			wvMu.RUnlock()
+			if wv != nil {
+				wv.Dispatch(func() {
+					wv.Eval("window.checkIntercepts && window.checkIntercepts();")
+				})
+			}
+		},
+		&interceptMu,
+		&pendingIntercepts,
+	)
+
 	server := &http.Server{
-		Addr:    fmt.Sprintf("127.0.0.1:%d", *portFlag),
+		Addr:    fmt.Sprintf("127.0.0.1:%d", portFlag),
 		Handler: mux,
 	}
 
@@ -493,7 +524,7 @@ func main() {
 
 	time.Sleep(250 * time.Millisecond)
 
-	appURL := fmt.Sprintf("http://127.0.0.1:%d", *portFlag)
+	appURL := fmt.Sprintf("http://127.0.0.1:%d", portFlag)
 
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:     false,

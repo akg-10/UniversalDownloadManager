@@ -14,7 +14,7 @@ import (
 	"strings"
 	"syscall"
 
-	"dm-engine/pkg/tgbridge"
+	"github.com/akg-10/UniversalDownloadManager/pkg/tgbridge"
 
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"

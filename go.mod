@@ -1,4 +1,4 @@
-module dm-engine
+module github.com/akg-10/UniversalDownloadManager
 
 go 1.25.5
 

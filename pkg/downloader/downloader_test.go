@@ -170,3 +170,81 @@ func TestPauseAndResumeDownload(t *testing.T) {
 		t.Errorf("checkpoint file remained after completion")
 	}
 }
+
+func TestCustomHeadersForwarding(t *testing.T) {
+	payload := []byte("authenticated-payload-data-1234567890")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cookie") != "session=abc123" {
+			http.Error(w, "missing cookie", http.StatusUnauthorized)
+			return
+		}
+		if r.Header.Get("Referer") != "https://example.com/files" {
+			http.Error(w, "missing referer", http.StatusForbidden)
+			return
+		}
+		if r.Header.Get("User-Agent") != "CustomAgent/2.0" {
+			http.Error(w, "bad ua", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Accept-Ranges", "bytes")
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		if r.Method == "HEAD" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	tempDir := t.TempDir()
+	cfg := DefaultConfig()
+	cfg.Concurrency = 2
+	cfg.OutputDir = tempDir
+	cfg.Filename = "auth.bin"
+	cfg.UserAgent = "CustomAgent/2.0"
+	cfg.Headers = map[string]string{
+		"Cookie":  "session=abc123",
+		"Referer": "https://example.com/files",
+	}
+
+	dl := New(cfg)
+	_, err := dl.Download(context.Background(), server.URL, nil)
+	if err != nil {
+		t.Fatalf("expected authenticated download to succeed, got: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(tempDir, "auth.bin"))
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("payload mismatch: got=%q err=%v", string(got), err)
+	}
+}
+
+func TestSingleConnectionFallbackAndChunked(t *testing.T) {
+	payload := bytes.Repeat([]byte("chunked-stream-"), 1024)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Deliberately omit Accept-Ranges and Content-Length (chunked transfer)
+		if r.Method == "HEAD" {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	tempDir := t.TempDir()
+	cfg := DefaultConfig()
+	cfg.Concurrency = 8
+	cfg.OutputDir = tempDir
+	cfg.Filename = "chunked.bin"
+
+	dl := New(cfg)
+	_, err := dl.Download(context.Background(), server.URL, nil)
+	if err != nil {
+		t.Fatalf("chunked fallback download failed: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(tempDir, "chunked.bin"))
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("chunked payload mismatch (len=%d, want=%d, err=%v)", len(got), len(payload), err)
+	}
+}

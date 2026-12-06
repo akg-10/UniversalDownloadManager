@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"dm-engine/pkg/downloader"
+	"github.com/akg-10/UniversalDownloadManager/pkg/downloader"
 
 	"github.com/google/uuid"
 )

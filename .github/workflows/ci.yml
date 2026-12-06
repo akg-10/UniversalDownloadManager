@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Verify dependencies
+        run: go mod tidy
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run full test suite
+        run: go test -count=1 ./...
+
+      - name: Run race detector on core download & queue engines
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 ./pkg/downloader ./pkg/queue
+
+      - name: Build binaries
+        run: |
+          go build -ldflags="-H windowsgui -s -w" -o UDM.exe ./cmd/gui
+          go build -ldflags="-s -w" -o dm.exe ./cmd/dm

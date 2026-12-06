@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/signal"
@@ -12,19 +16,64 @@ import (
 	"syscall"
 	"time"
 
-	"dm-engine/pkg/downloader"
+	"github.com/akg-10/UniversalDownloadManager/pkg/downloader"
 )
+
+const cliVersion = "1.1.0"
+
+type jsonResult struct {
+	Status      string `json:"status"`
+	FinalURL    string `json:"final_url,omitempty"`
+	FilePath    string `json:"file_path,omitempty"`
+	Bytes       int64  `json:"bytes,omitempty"`
+	DurationMs  int64  `json:"duration_ms,omitempty"`
+	Connections int    `json:"connections,omitempty"`
+	SHA256      string `json:"sha256,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+func emitJSONAndExit(res jsonResult, code int) {
+	enc := json.NewEncoder(os.Stdout)
+	_ = enc.Encode(res)
+	os.Exit(code)
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
 
 func main() {
 	concurrency := flag.Int("c", 8, "Number of concurrent download connections (parts)")
 	outputDir := flag.String("d", ".", "Output directory for the downloaded file")
 	outputFile := flag.String("o", "", "Custom destination filename")
+	jsonMode := flag.Bool("json", false, "Output machine-readable JSON on stdout")
+	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		if *jsonMode {
+			emitJSONAndExit(jsonResult{Status: "ok"}, 0)
+		}
+		fmt.Printf("Universal Download Manager CLI v%s\n", cliVersion)
+		os.Exit(0)
+	}
 
 	args := flag.Args()
 	if len(args) < 1 {
+		if *jsonMode {
+			emitJSONAndExit(jsonResult{Status: "error", Error: "missing target URL"}, 2)
+		}
 		printUsage()
-		os.Exit(1)
+		os.Exit(2)
 	}
 
 	targetURL := args[0]
@@ -37,7 +86,9 @@ func main() {
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-sigChan
-		fmt.Printf("\n\n[!] Interrupt signal received. Pausing download and saving state...\n")
+		if !*jsonMode {
+			fmt.Printf("\n\n[!] Interrupt signal received. Pausing download and saving state...\n")
+		}
 		cancel()
 	}()
 
@@ -48,15 +99,25 @@ func main() {
 
 	dl := downloader.New(cfg)
 
-	fmt.Println("==========================================================")
-	fmt.Println("  Universal Download Manager (Engine v1.0 - Native Win64)")
-	fmt.Println("==========================================================")
-	fmt.Printf("[*] Probing target URL...\n    %s\n", targetURL)
+	if !*jsonMode {
+		fmt.Println("==========================================================")
+		fmt.Println("  Universal Download Manager (Engine v1.1 - Native Win64)")
+		fmt.Println("==========================================================")
+		fmt.Printf("[*] Probing target URL...\n    %s\n", targetURL)
+	}
 
 	info, err := downloader.ProbeURL(targetURL, cfg.UserAgent)
 	if err != nil {
+		if *jsonMode {
+			emitJSONAndExit(jsonResult{Status: "error", Error: err.Error()}, 1)
+		}
 		fmt.Printf("[-] Failed to probe URL: %v\n", err)
 		os.Exit(1)
+	}
+
+	actualConns := 1
+	if info.AcceptRanges && info.TotalSize > 0 {
+		actualConns = *concurrency
 	}
 
 	finalFilename := *outputFile
@@ -65,42 +126,45 @@ func main() {
 	}
 	destPath := filepath.Join(*outputDir, finalFilename)
 
-	resumableStr := "No (Single connection fallback)"
-	if info.AcceptRanges {
-		resumableStr = fmt.Sprintf("Yes (%d concurrent connections)", *concurrency)
+	if !*jsonMode {
+		resumableStr := "No (Single connection fallback)"
+		if info.AcceptRanges {
+			resumableStr = fmt.Sprintf("Yes (%d concurrent connections)", *concurrency)
+		}
+
+		fmt.Printf("\n[+] Target Metadata:\n")
+		fmt.Printf("    • File Name   : %s\n", finalFilename)
+		fmt.Printf("    • File Size   : %s (%d bytes)\n", formatBytes(info.TotalSize), info.TotalSize)
+		fmt.Printf("    • Multi-Part  : %s\n", resumableStr)
+		fmt.Printf("    • Destination : %s\n", destPath)
+
+		if downloader.HasState(destPath) {
+			fmt.Println("    • State       : Resuming from previous session checkpoint (.dmstate)")
+		}
+
+		fmt.Println("\n[*] Initiating download...")
+		fmt.Print("\033[?25l")
+		defer fmt.Print("\033[?25h")
 	}
-
-	fmt.Printf("\n[+] Target Metadata:\n")
-	fmt.Printf("    • File Name   : %s\n", finalFilename)
-	fmt.Printf("    • File Size   : %s (%d bytes)\n", formatBytes(info.TotalSize), info.TotalSize)
-	fmt.Printf("    • Multi-Part  : %s\n", resumableStr)
-	fmt.Printf("    • Destination : %s\n", destPath)
-
-	if downloader.HasState(destPath) {
-		fmt.Println("    • State       : Resuming from previous session checkpoint (.dmstate)")
-	}
-
-	fmt.Println("\n[*] Initiating download...")
-
-	// Hide cursor on supporting terminals
-	fmt.Print("\033[?25l")
-	defer fmt.Print("\033[?25h") // restore cursor on exit
 
 	lastLinesRendered := 0
-
 	progressCallback := func(p downloader.ProgressInfo) {
-		renderUI(&lastLinesRendered, p)
+		if !*jsonMode {
+			renderUI(&lastLinesRendered, p)
+		}
 	}
 
 	startTime := time.Now()
 	state, err := dl.Download(ctx, targetURL, progressCallback)
 
-	// Clean rendering lines
-	if lastLinesRendered > 0 {
+	if !*jsonMode && lastLinesRendered > 0 {
 		fmt.Printf("\033[%dA\033[J", lastLinesRendered)
 	}
 
 	if err != nil {
+		if *jsonMode {
+			emitJSONAndExit(jsonResult{Status: "error", FinalURL: info.URL, Error: err.Error()}, 1)
+		}
 		if ctx.Err() != nil {
 			fmt.Printf("\n[v] Download paused successfully!\n")
 			fmt.Printf("    State saved to: %s\n", downloader.StateFilePath(destPath))
@@ -112,6 +176,19 @@ func main() {
 	}
 
 	duration := time.Since(startTime)
+	if *jsonMode {
+		absPath, _ := filepath.Abs(state.Destination)
+		sum, _ := fileSHA256(state.Destination)
+		emitJSONAndExit(jsonResult{
+			Status:      "ok",
+			FinalURL:    info.URL,
+			FilePath:    absPath,
+			Bytes:       state.TotalSize,
+			DurationMs:  duration.Milliseconds(),
+			Connections: actualConns,
+			SHA256:      sum,
+		}, 0)
+	}
 	avgSpeed := 0.0
 	if duration.Seconds() > 0 && state.TotalSize > 0 {
 		avgSpeed = float64(state.TotalSize) / duration.Seconds()

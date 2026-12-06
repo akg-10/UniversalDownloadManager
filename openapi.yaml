@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: Universal Download Manager Local API
+  version: 1.1.0
+  description: Local loopback REST API exposed by UDM.exe on 127.0.0.1:8080 for queue control, browser extension interception, and Telegram channel scraping.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/queue/add:
+    post:
+      summary: Add a download to the queue or prompt the user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  example: https://example.com/ubuntu.iso
+                filename:
+                  type: string
+                  example: ubuntu.iso
+                save_dir:
+                  type: string
+                  example: D:\Downloads
+                parts:
+                  type: integer
+                  default: 16
+                prompt:
+                  type: boolean
+                  description: When true (or from chrome-extension://), opens the Add Download dialog instead of auto-starting.
+                headers:
+                  type: object
+                  additionalProperties:
+                    type: string
+            examples:
+              backgroundQueue:
+                summary: Enqueue immediately in background
+                value:
+                  url: https://example.com/large.zip
+                  save_dir: D:\Downloads
+                  parts: 16
+                  prompt: false
+              browserIntercept:
+                summary: Prompt user with pre-filled dialog
+                value:
+                  url: https://example.com/private.zip
+                  filename: private.zip
+                  prompt: true
+                  headers:
+                    Referer: https://example.com/
+      responses:
+        '200':
+          description: Download queued or prompted
+          content:
+            application/json:
+              examples:
+                queued:
+                  value:
+                    id: 550e8400-e29b-41d4-a716-446655440000
+                    url: https://example.com/large.zip
+                    status: Queued
+                prompted:
+                  value:
+                    prompted: true
+        '415':
+          description: Unsupported Media Type (POST must use application/json)
+  /api/queue/list:
+    get:
+      summary: List all downloads in the queue
+      responses:
+        '200':
+          description: Array of DownloadItem objects
+  /api/queue/pause:
+    get:
+      summary: Pause a download by ID
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paused
+  /api/queue/resume:
+    get:
+      summary: Resume a paused or errored download by ID
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Resumed
+  /api/queue/delete:
+    get:
+      summary: Remove a download from the queue by ID
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+  /api/settings/get:
+    get:
+      summary: Get current storage, temp chunks, and queue settings
+      responses:
+        '200':
+          description: Settings JSON
+  /api/scraper/scan:
+    get:
+      summary: Scan a Telegram channel for downloadable media
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        '200':
+          description: List of ScrapedMediaItem objects

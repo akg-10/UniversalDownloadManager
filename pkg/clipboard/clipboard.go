@@ -16,6 +16,8 @@ var (
 	getClipboardData = user32.NewProc("GetClipboardData")
 	globalLock       = kernel32.NewProc("GlobalLock")
 	globalUnlock     = kernel32.NewProc("GlobalUnlock")
+	lstrlenW         = kernel32.NewProc("lstrlenW")
+	rtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 )
 
 const cfUnicodeText = 13 // CF_UNICODETEXT
@@ -39,8 +41,13 @@ func ReadText() (string, error) {
 	}
 	defer globalUnlock.Call(hData)
 
-	text := syscall.UTF16ToString((*[1 << 20]uint16)(unsafe.Pointer(ptr))[:])
-	return text, nil
+	charLen, _, _ := lstrlenW.Call(ptr)
+	if charLen == 0 {
+		return "", nil
+	}
+	buf := make([]uint16, charLen)
+	_, _, _ = rtlMoveMemory.Call(uintptr(unsafe.Pointer(&buf[0])), ptr, charLen*2)
+	return syscall.UTF16ToString(buf), nil
 }
 
 // Watch starts monitoring the clipboard for newly copied downloadable links.

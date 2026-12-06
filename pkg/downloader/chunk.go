@@ -26,7 +26,7 @@ func downloadChunk(
 	chunkTotal := chunk.End - chunk.Start + 1
 
 	if currentDownloaded >= chunkTotal && chunkTotal > 0 {
-		chunk.Completed = true
+		chunk.SetCompleted(true)
 		return nil
 	}
 
@@ -50,7 +50,7 @@ func downloadChunk(
 		endOffset := chunk.End
 
 		if startOffset > endOffset && endOffset > 0 {
-			chunk.Completed = true
+			chunk.SetCompleted(true)
 			return nil
 		}
 
@@ -141,7 +141,7 @@ func downloadChunk(
 			// Stream completed
 			currentDownloaded = atomic.LoadInt64(&chunk.Downloaded)
 			if currentDownloaded >= chunkTotal {
-				chunk.Completed = true
+				chunk.SetCompleted(true)
 				return nil
 			}
 		}
